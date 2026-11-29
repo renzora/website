@@ -2,6 +2,8 @@
 
 Pick **2D** in the viewport header to edit a 2D scene. Selecting any 2D node switches to it automatically, and it only switches back when you select something clearly 3D.
 
+Opening a scene picks the view for you: its camera decides (a Camera 2D opens in 2D, a Camera 3D in 3D), and a scene with no camera opens in 2D when it holds sprites or 2D nodes and no 3D meshes. You can still switch by hand afterwards.
+
 <!-- screenshot: viewport_2d.png - the 2D view with rulers, the amber camera boundary, and a sprite selected with its handles -->
 
 ## Getting around
@@ -31,7 +33,9 @@ Selecting a sprite shows a frame with eight resize handles that follow the sprit
 - Drag the body to move, the handles to resize. `Shift` on a corner keeps the aspect ratio.
 - Drag the rotate handle to spin. `Shift` snaps to 15 degree steps.
 - `Shift+Click` adds to the selection, `Ctrl+Click` toggles, and dragging from empty space rubber-bands. On a selected sprite's handles `Shift` still grabs the handle, so a Shift drag resizes or rotates rather than selecting.
-- The **lasso** button in the toolbar switches to the lasso tool: drag anywhere, over sprites and tiles too, and draw round what you want. It selects everything whose centre is inside the outline, which is how you pick an irregular patch of a painted floor, where there is no empty space to start a box. A click without dragging still selects what is under it, the selection's handles still resize and rotate, and `Shift` and `Ctrl` add and toggle. Moving needs the lasso off: click the button again to go back to the box.
+- The **lasso** button in the toolbar switches to the lasso tool: drag anywhere, over sprites and tiles too, and draw round what you want. It selects everything whose centre is inside the outline, which is how you pick an irregular patch of a painted floor, where there is no empty space to start a box. A click without dragging still selects what is under it, the selection's handles still resize and rotate, and `Shift` and `Ctrl` add and toggle. A drag that starts on something already selected moves the selection, so you can lasso a patch of tiles and drag it straight away; a drag starting anywhere else draws a new lasso.
+
+Duplicating, pasting or grouping leaves the measure tool, the eyedropper, tile painting and collider editing, so the copies or the new group can be dragged into place at once. Selecting something that is not part of a tilemap also drops the paint brush.
 
 `Alt` and right-click lists everything under the cursor, topmost first, and picking a row selects it. It reaches what a click cannot: a prop's floor tile, a light inside a brazier, the lower of two stacked sprites.
 
@@ -39,7 +43,11 @@ A click picks the sprite drawn on top under the cursor, skipping its transparent
 
 Locked entities (the lock icon in the Hierarchy) and everything inside a locked parent can't be clicked, boxed, lassoed or dropped onto in the 2D view; the click or drop reaches whatever is behind them. Locking a tilemap layer is how you work on the objects standing on a floor without grabbing floor tiles.
 
-Dragging any sprite in a multi-selection moves the whole group rigidly, and arrow-key nudges move all of them.
+Dragging any sprite in a multi-selection moves the whole group rigidly, and arrow-key nudges move all of them. A multi-selection shows one frame round all of it, with each member outlined faintly inside; resize and rotate handles show for a single selection only.
+
+With translate snap on, a drag puts the dragged sprite's bottom-left corner on the snap grid and moves the rest of the selection by the same amount. A sprite that started off the grid lands on it, and a tile already on its cell stays on its cell.
+
+**Right-click** the view for a menu acting on the selection: **Rename** (one entity), **Duplicate**, **Group** and **Delete**, the same as in the Hierarchy. Right-clicking a sprite that is not selected selects it first. Group keeps the new group where its members were in the Hierarchy, so the [draw order](#draw-order) does not change. A right-drag still pans, and in Paint mode a right-click still puts the brush down.
 
 **Pixel snap** (the dotted-grid button in the toolbar) lands a moved sprite's edges on whole pixels, so pixel art stays crisp. It snaps the corner rather than the centre, because a sprite with an odd width has its centre on a half pixel.
 
@@ -68,6 +76,21 @@ Add **Camera Follow 2D** to a Camera 2D and pick a **Target** from the list of n
 Limits start at the game area, and **Fit to Game Area** puts them back there. With the camera selected in the 2D view, the limits show as a blue rectangle: drag any edge to move it, holding `Shift` to land it on the grid. Each drag is one undo step.
 
 The camera only moves while the game runs, so editing never changes where the camera is saved. On the first frame it starts on the target rather than sweeping in.
+
+## Parallax layers
+
+Add **Parallax 2D** to a background sprite to make it scroll at its own rate behind the camera, which reads as depth.
+
+| Field | What it does |
+|---|---|
+| Scroll Scale | How much of the camera's movement the layer follows, per axis. `1` moves with the world, `0` stays fixed on screen (a sky), `0.5` drifts at half speed. Above `1` is a foreground layer passing faster than the world. The default is `0.5`. |
+| Auto Scroll | A steady drift of its own, in world units per second, for clouds or a star field. |
+| Repeat X / Repeat Y | Tile the sprite endlessly along that axis, so the background never runs out however far the camera goes. |
+| Step X / Step Y | The distance between repeated copies. `0` uses the sprite's own size, right for a seamless image; a bigger step leaves gaps, for scattered hills or clouds. |
+
+A layer is where you placed it when the camera's view starts at the world origin, which is where a Camera 2D starts, so a level laid out inside the game area shows its first screen as it will look in the game. In the editor nothing moves, but repeated copies are drawn so you can judge a tiled backdrop by eye. The copies are hidden from the Hierarchy and never saved.
+
+Stack several layers with different scales, the furthest with the smallest, and order them with Z or [Y-sorting](#y-sorting) as usual. Parallax works with any Camera 2D, following or not.
 
 ## Picking a colour
 
@@ -101,22 +124,34 @@ Flip, tint and draw mode are saved with the scene.
 
 A sprite can wear a material graph: make one with **Add ▸ Sprite Material** in the Assets panel, then drag the file onto the sprite in the Hierarchy. An empty one draws the sprite unchanged, so the graph only has to describe the change, such as a scrolling distortion, a dissolve, a flash or a palette swap. The sprite's tint, flip and sheet frame still apply. See [Sprite materials](/docs/r1-alpha8/api/material#sprite-materials).
 
+## Draw order
+
+What draws in front of what follows the **Hierarchy**, as layers do in an image editor:
+
+- **Higher in the Hierarchy draws in front.** Drag an entity up to bring it forward.
+- **An entity's children draw together, over it.** An empty entity is a group: put the sky and the far hills in a "Background" group, the props and the player in an "Objects" group, and the whole group sits at its place in the list.
+- **A tilemap is a group too.** Its paint layers are its children, and the Tilemap panel's layer list shows them in the same order. You can drag a sprite in between two of a tilemap's layers, for a roof that draws over the player while the floor stays under them.
+- **New entities arrive at the top**, so what you just added is in front.
+
+`Transform` Z does nothing to 2D draw order. Clicking in the view picks the frontmost thing under the cursor by the same order.
+
+Scenes saved before this keep their look as long as their Hierarchy order agrees with the Z they had; a tilemap's paint layers are put in their old order automatically the first time the scene opens.
+
 ## Y-sorting
 
 For top-down scenes where a character should walk behind a tree when above it and in front when below it, switch on **Y Sort** on the Sprite Image component.
 
-It derives draw order from world Y every frame: lower on screen means drawn in front. **Y Sort** is a group in the Sprite Image card: its switch is in the group's row, and these settings are inside it once it is on.
+Inside a group, entities with Y Sort are ordered by height on screen instead of by their place in the Hierarchy: lower on screen draws in front, recomputed every frame. Together they take the place of the topmost of them in the group, so a character stays above the floor and the background whichever way they walk. Put the player and the trees in the same group (the tilemap layer the trees are stamped on, or one group holding both) for them to sort against each other.
+
+**Y Sort** is a group in the Sprite Image card: its switch is in the group's row, and this setting is inside it once it is on.
 
 | Field | What it does |
 |---|---|
 | Sort Offset | Moves the sort point away from the sprite's centre. A tall tree wants it at the trunk base, roughly minus half the sprite height. |
-| Z Base | The layer the entity sorts within. Entities only sort against others with the same Z Base. |
 
 Give your character the same offset treatment, sorting at the feet, and the crossover lands exactly where their footprints pass each other.
 
 While a y-sorted entity is selected, a cyan line with a diamond marks its sort height. Two entities swap order exactly when their cyan lines cross, so you can tune Sort Offset against it live.
-
-Y Sort owns the entity's Z from then on, recomputed every frame, so hand-set Z values will not stick.
 
 Objects stamped from the [tilemap palette](/docs/r1-alpha8/editor/tilemap) come with Y Sort already on.
 
@@ -136,6 +171,8 @@ For an outline a box cannot follow, a slope, an L-shaped ledge or a rock, pick *
 | Drag inside | Move the whole outline |
 
 The polygon is solid inside, concave outlines included.
+
+Turn on **One-Way (2D)** on the card for a platform you can jump up through and land on, such as a moving ledge. It blocks only what comes down onto it from above, where above is the entity's own up. For one-way tiles, see [Tile collision](/docs/r1-alpha8/editor/tilemap#tile-collision).
 
 ## 2D lights
 
