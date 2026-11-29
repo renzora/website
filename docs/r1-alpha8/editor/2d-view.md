@@ -33,6 +33,8 @@ Selecting a sprite shows a frame with eight resize handles that follow the sprit
 - `Shift+Click` adds to the selection, `Ctrl+Click` toggles, and dragging from empty space rubber-bands. On a selected sprite's handles `Shift` still grabs the handle, so a Shift drag resizes or rotates rather than selecting.
 - The **lasso** button in the toolbar switches to the lasso tool: drag anywhere, over sprites and tiles too, and draw round what you want. It selects everything whose centre is inside the outline, which is how you pick an irregular patch of a painted floor, where there is no empty space to start a box. A click without dragging still selects what is under it, the selection's handles still resize and rotate, and `Shift` and `Ctrl` add and toggle. Moving needs the lasso off: click the button again to go back to the box.
 
+`Alt` and right-click lists everything under the cursor, topmost first, and picking a row selects it. It reaches what a click cannot: a prop's floor tile, a light inside a brazier, the lower of two stacked sprites.
+
 A click picks the sprite drawn on top under the cursor, skipping its transparent pixels, and a material, shader or image dropped onto the view lands on the same sprite a click there would select.
 
 Locked entities (the lock icon in the Hierarchy) and everything inside a locked parent can't be clicked, boxed, lassoed or dropped onto in the 2D view; the click or drop reaches whatever is behind them. Locking a tilemap layer is how you work on the objects standing on a floor without grabbing floor tiles.
@@ -40,6 +42,16 @@ Locked entities (the lock icon in the Hierarchy) and everything inside a locked 
 Dragging any sprite in a multi-selection moves the whole group rigidly, and arrow-key nudges move all of them.
 
 **Pixel snap** (the dotted-grid button in the toolbar) lands a moved sprite's edges on whole pixels, so pixel art stays crisp. It snaps the corner rather than the centre, because a sprite with an odd width has its centre on a half pixel.
+
+## Guides and smart snap
+
+Drag from the top ruler into the view for a horizontal guide, or from the left ruler for a vertical one. Drag a guide to move it, holding `Shift` to snap it to the grid, and drag it back onto a ruler to remove it. **Overlays > Guides** shows or hides them and **Overlays > Clear Guides** removes them all. Guides are saved for the project.
+
+A sprite being moved snaps to a guide when one of its edges or its centre comes within a few pixels of it. With **smart snap** (the magnet button) on, it also lines up with other objects' edges and centres, and a pink line shows what it lined up with. Painted tiles are not snap targets; the grid snap covers them. Move the cursor a little further to break away from a snap.
+
+## Measuring
+
+The **ruler** button in the toolbar turns on the measure tool. Drag in the view and a line reads out its length, its x and y spans, its angle and its length in grid cells. Hold `Shift` to snap both ends to grid-cell corners. The measurement stays up while you work, until the next drag replaces it, `Esc` clears it, or you turn the tool off. While it is on, left-drags measure instead of selecting.
 
 ## Text
 
@@ -93,6 +105,17 @@ Objects stamped from the [tilemap palette](/docs/r1-alpha8/editor/tilemap) come 
 Select an entity with a **Collision Shape** and press the **Edit** toggle on its Inspector card. A green frame with eight handles appears over the collider, distinct from the orange sprite frame.
 
 Drag a handle to resize it, or drag inside the shape to move its offset, which is how you trim a tree's collider down to its trunk. While the toggle is on, viewport clicks edit the collider instead of selecting sprites. Each drag is one undo step.
+
+For an outline a box cannot follow, a slope, an L-shaped ledge or a rock, pick **Polygon** as the shape. It starts as the box it was, with a handle on each point:
+
+| Action | What it does |
+|---|---|
+| Drag a point | Move it |
+| Click an edge | Add a point there, and drag it |
+| `Alt` and click a point | Remove it (down to three) |
+| Drag inside | Move the whole outline |
+
+The polygon is solid inside, concave outlines included.
 
 ## 2D lights
 
