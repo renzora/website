@@ -17,7 +17,7 @@ pub fn LoginPage() -> impl IntoView {
                     <div class="flex items-center gap-2.5 text-sm text-zinc-300"><i class="ph ph-storefront text-teal-400 text-base"></i>"Free assets, models and plugins"</div>
                     <div class="flex items-center gap-2.5 text-sm text-zinc-300"><i class="ph ph-upload-simple text-accent text-base"></i>"Publish and sell your creations"</div>
                     <div class="flex items-center gap-2.5 text-sm text-zinc-300"><i class="ph ph-books text-sky-400 text-base"></i>"Your library, ready to re-download"</div>
-                    <div class="flex items-center gap-2.5 text-sm text-zinc-300"><i class="ph ph-coin text-violet-400 text-base"></i>"Credits, gift cards and payouts"</div>
+                    <div class="flex items-center gap-2.5 text-sm text-zinc-300"><i class="ph ph-wallet text-violet-400 text-base"></i>"Wallet, gift cards and payouts"</div>
                     <div class="flex items-center gap-2.5 text-sm text-zinc-300"><i class="ph ph-trophy text-amber-400 text-base"></i>"Earn XP and level up"</div>
                 </div>
 

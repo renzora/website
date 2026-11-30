@@ -42,10 +42,12 @@ pub fn ShopPage() -> impl IntoView {
                     ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5'
                     : 'flex flex-col gap-4';
 
+                // Prices come in credits (1 credit = $0.10); show dollars.
+                const rzMoney = window.rzMoney || (cr => ((cr || 0) / 10).toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
                 const cardsHtml = allItems.length ? allItems.map(item => {
                     const priceHtml = item.price_credits === 0
                         ? `<span style="color: #4ade80; font-weight: 600;">Free</span>`
-                        : `<span style="color: ${s.accent_color}; font-weight: 600;">${item.price_credits} credits</span>`;
+                        : `<span style="color: ${s.accent_color}; font-weight: 600;">${rzMoney(item.price_credits)}</span>`;
                     const typeIcon = 'ph-package';
                     const thumb = item.thumbnail_url
                         ? `<img src="${item.thumbnail_url}" class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />`

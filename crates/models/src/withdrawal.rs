@@ -24,7 +24,7 @@ impl Withdrawal {
         amount_credits: i64,
     ) -> Result<Self, String> {
         if amount_credits < 500 {
-            return Err("Minimum withdrawal is 500 credits ($50)".into());
+            return Err("Minimum withdrawal is $50".into());
         }
 
         let amount_usd_cents = amount_credits * 10; // 1 credit = $0.10 = 10 cents
@@ -44,7 +44,7 @@ impl Withdrawal {
         .map_err(|e| e.to_string())?;
 
         if result.rows_affected() == 0 {
-            return Err("Insufficient earnings. Withdrawals come from your earnings balance, not purchased credits.".into());
+            return Err("Insufficient earnings. Withdrawals come from your earnings balance, not money you added yourself.".into());
         }
 
         // Record withdrawal transaction

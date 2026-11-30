@@ -96,11 +96,10 @@ pub fn Nav() -> impl IntoView {
 
             // Logged-in
             <div id="nav-user" class="hidden items-center gap-2">
-                // Credits
-                <a href="/wallet" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20 hover:bg-amber-500/20 transition-all">
-                    <i class="ph ph-coin text-sm text-amber-400"></i>
-                    <span id="nav-credits" class="text-sm text-white font-semibold">"0"</span>
-                    <span class="text-xs text-amber-400/80 font-medium hidden sm:inline">"credits"</span>
+                // Balance (shown in dollars; the id stays nav-credits for the scripts)
+                <a href="/wallet" title="Your balance" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20 hover:bg-amber-500/20 transition-all">
+                    <i class="ph ph-wallet text-sm text-amber-400"></i>
+                    <span id="nav-credits" class="text-sm text-white font-semibold">"$0.00"</span>
                 </a>
                 // User
                 <div class="relative" id="user-dropdown-wrap">
@@ -151,6 +150,13 @@ pub fn Nav() -> impl IntoView {
 
         <script>
             r#"
+            // Money is stored as credits server-side (1 credit = $0.10) but every
+            // user-facing amount is shown in dollars. Pages convert at the edge
+            // with this; nav is on every page so it lives here once. It is only
+            // a window property, never a declared global (const/function), so a
+            // page script can still do `const rzMoney = window.rzMoney || ...`
+            // without a redeclaration error killing the page's whole script.
+            window.rzMoney = function (cr) { return ((cr || 0) / 10).toLocaleString('en-US', { style: 'currency', currency: 'USD' }); };
             function toggleMobileMenu() {
                 const m = document.getElementById('mobile-menu');
                 if (m) m.classList.toggle('hidden');
@@ -223,7 +229,7 @@ pub fn Nav() -> impl IntoView {
                         const msg = JSON.parse(e.data);
                         if (msg.event === 'credit_update') {
                             // Refetch the balance rather than adding to the displayed
-                            // text, the display is locale-formatted ("1,600") and
+                            // text, the display is currency-formatted ("$1,600.00") and
                             // parseInt would mangle it.
                             (async function() {
                                 try {
@@ -232,7 +238,7 @@ pub fn Nav() -> impl IntoView {
                                     const res = await fetch('/api/credits/balance', { headers: { 'Authorization': 'Bearer ' + t } });
                                     if (!res.ok) return;
                                     const data = await res.json();
-                                    const bal = (data.credit_balance ?? 0).toLocaleString();
+                                    const bal = window.rzMoney(data.credit_balance ?? 0);
                                     const credits = document.getElementById('nav-credits');
                                     if (credits) credits.textContent = bal;
                                 } catch(e) {}
@@ -338,7 +344,7 @@ pub fn Nav() -> impl IntoView {
                                 </div>
                                 <div class="flex-1 min-w-0">
                                     <div class="text-sm text-zinc-200 truncate">${a.name}</div>
-                                    <div class="text-[11px] text-zinc-600">${a.category} · ${a.price_credits === 0 ? 'Free' : a.price_credits + ' credits'}</div>
+                                    <div class="text-[11px] text-zinc-600">${a.category} · ${a.price_credits === 0 ? 'Free' : window.rzMoney(a.price_credits)}</div>
                                 </div>
                                 ${a.rating_count > 0 ? `<span class="text-[11px] text-amber-400">${'★'.repeat(Math.round(a.rating_avg))}</span>` : ''}
                             </a>
@@ -379,7 +385,7 @@ pub fn Nav() -> impl IntoView {
                     const d = await res.json();
 
                     // Credits (header pill)
-                    const bal = (d.credit_balance ?? 0).toLocaleString();
+                    const bal = window.rzMoney(d.credit_balance ?? 0);
                     const credits = document.getElementById('nav-credits');
                     if (credits) credits.textContent = bal;
 

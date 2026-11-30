@@ -184,7 +184,7 @@ pub async fn process_purchase_full(
     .map_err(|e| e.to_string())?;
 
     if result.rows_affected() == 0 {
-        return Err("Insufficient credits".into());
+        return Err("Insufficient balance".into());
     }
 
     // Credit creator's earnings balance (withdrawable; convert to spend)

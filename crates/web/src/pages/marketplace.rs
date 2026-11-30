@@ -41,7 +41,9 @@ pub fn MarketplacePage() -> impl IntoView {
         let d: String = a.description.chars().take(155).collect();
         let desc = if full > 155 { format!("{d}…") } else { d };
         let canonical = format!("https://renzora.com/marketplace/asset/{}", a.slug);
-        let price = if a.price_credits == 0 { "0".to_string() } else { a.price_credits.to_string() };
+        // schema.org wants the price in the currency it names. Credits are a
+        // tenth of a dollar, so 10 credits is "1.00" USD, not "10".
+        let price = format!("{}.{:02}", a.price_credits / 10, (a.price_credits % 10) * 10);
         let img = a.thumbnail_url.clone().unwrap_or_default();
         let ld = format!(
             "{{\"@context\":\"https://schema.org\",\"@type\":\"Product\",\"name\":{},\"description\":{},\"category\":{},\"image\":{},\"brand\":{{\"@type\":\"Brand\",\"name\":\"Renzora\"}},\"offers\":{{\"@type\":\"Offer\",\"price\":\"{}\",\"priceCurrency\":\"USD\",\"availability\":\"https://schema.org/InStock\",\"url\":{}}}}}",
@@ -84,18 +86,39 @@ pub fn MarketplacePage() -> impl IntoView {
             // or jumpy, and the first page of results swaps real art in (see
             // fillHeroMosaic). Fixed height, so nothing below it moves when it
             // fills.
-            <div class="relative overflow-hidden h-[340px] sm:h-[420px]">
+            //
+            // The mosaic is square, like the cards, and fades out at the bottom
+            // instead of ending on a hard edge: the category row below used to
+            // butt straight into it and read as a second banner.
+            <div class="relative overflow-hidden h-[360px] sm:h-[460px]">
                 <div id="mp-hero-mosaic" aria-hidden="true"
-                     class="absolute -inset-x-20 -inset-y-16 grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 auto-rows-[110px] sm:auto-rows-[150px] gap-3 -rotate-6 opacity-50 pointer-events-none"></div>
+                     class="absolute -inset-x-20 -top-24 grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-9 gap-3 sm:gap-3.5 -rotate-6 opacity-45 pointer-events-none"></div>
                 <div class="absolute inset-0 pointer-events-none"
-                     style="background: radial-gradient(ellipse at 50% 55%, rgba(8,5,14,0.92) 0, rgba(8,5,14,0.75) 45%, rgba(8,5,14,0.35) 100%), linear-gradient(180deg, rgba(8,5,14,0.55), transparent 25%, transparent 70%, #09040f)"></div>
-                <div class="relative h-full max-w-3xl mx-auto px-4 sm:px-8 flex flex-col items-center justify-center gap-4 sm:gap-5 text-center">
-                    <span class="px-3 py-1 rounded-full bg-purple-600 text-white text-[11px] sm:text-xs font-bold tracking-[0.08em]">"RENZORA MARKETPLACE"</span>
-                    <h1 class="text-3xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-none text-zinc-50">"Plugins, shaders and assets, straight into your editor."</h1>
-                    <label class="w-full flex items-center gap-3 px-4 sm:px-5 py-3 sm:py-4 rounded-2xl bg-[#160d26]/95 border border-accent/50 focus-within:border-accent transition-colors">
+                     style="background: radial-gradient(ellipse 55% 62% at 50% 50%, rgba(9,4,15,0.93) 0, rgba(9,4,15,0.6) 60%, rgba(9,4,15,0.2) 100%), linear-gradient(180deg, rgba(9,4,15,0.5), transparent 22%, transparent 62%, #09040f)"></div>
+                <div class="relative h-full max-w-3xl mx-auto px-4 sm:px-8 flex flex-col items-center justify-center gap-5 sm:gap-7 text-center">
+                    <span class="inline-flex items-center gap-2 h-7 px-3 rounded-full border border-purple-300/35 bg-purple-950/60 text-purple-200 text-[11px] sm:text-xs font-semibold tracking-[0.08em]">
+                        <span class="w-1.5 h-1.5 rounded-full bg-purple-400"></span>"RENZORA MARKETPLACE"
+                    </span>
+                    // Two lines on purpose: the subject, then the promise. The
+                    // caret after "your editor" is the one flourish, and it
+                    // stops blinking for anyone who has asked for less motion.
+                    <h1 class="text-[40px] sm:text-6xl lg:text-[68px] font-bold tracking-[-0.035em] leading-[1.02] text-zinc-50">
+                        <span class="block">"Plugins and assets"</span>
+                        <span class="block font-medium text-zinc-400">
+                            "straight to "
+                            <span class="relative inline-block font-bold text-zinc-50">
+                                "your editor"
+                                <svg aria-hidden="true" viewBox="0 0 300 20" preserveAspectRatio="none" class="absolute left-0 -bottom-2 sm:-bottom-3 w-full h-3 sm:h-4">
+                                    <path d="M4 14 C 80 4, 200 2, 296 10" fill="none" stroke="#a78bfa" stroke-width="5" stroke-linecap="round"></path>
+                                </svg>
+                            </span>
+                            <span aria-hidden="true" class="mp-caret inline-block w-[3px] sm:w-[5px] h-[0.8em] ml-1.5 sm:ml-2 align-[-0.06em] rounded-sm bg-purple-400"></span>
+                        </span>
+                    </h1>
+                    <label class="w-full max-w-[620px] flex items-center gap-3 h-14 pl-4 sm:pl-5 pr-2 rounded-2xl bg-[#160d26]/95 border border-purple-500/40 focus-within:border-accent shadow-[0_10px_40px_rgba(0,0,0,0.45)] transition-colors">
                         <i class="ph ph-magnifying-glass text-xl text-purple-300"></i>
                         <span class="sr-only">"Search the marketplace"</span>
-                        <input type="search" id="mp-search" placeholder="Search assets" oninput="onMpSearch()"
+                        <input type="search" id="mp-search" placeholder="Search plugins and assets" oninput="onMpSearch()"
                                class="flex-1 min-w-0 bg-transparent border-0 outline-none text-zinc-50 text-base placeholder:text-zinc-500" />
                     </label>
                 </div>
@@ -107,8 +130,26 @@ pub fn MarketplacePage() -> impl IntoView {
                 // Filled from /api/marketplace/categories. Each starts on its
                 // generated cover and takes a real thumbnail once the first
                 // page shows one from that category.
-                <nav id="mp-cat-strip" aria-label="Categories"
-                     class="no-scrollbar grid grid-flow-col auto-cols-[140px] sm:auto-cols-[160px] gap-3 overflow-x-auto pb-1"></nav>
+                //
+                // A carousel rather than a bare scroller: the arrows page it on
+                // desktop, a finger still swipes it on a phone, and no scrollbar
+                // shows. The edge fades only appear on a side that has more.
+                <section aria-label="Categories" class="flex flex-col gap-3">
+                    <div class="flex items-center gap-2">
+                        <h2 class="flex-1 text-base sm:text-lg font-semibold text-zinc-100">"Browse categories"</h2>
+                        <button type="button" id="mp-cat-prev" onclick="scrollCats(-1)" aria-label="Previous categories" disabled
+                                class="mp-cat-nav"><i class="ph ph-caret-left text-base"></i></button>
+                        <button type="button" id="mp-cat-next" onclick="scrollCats(1)" aria-label="Next categories"
+                                class="mp-cat-nav"><i class="ph ph-caret-right text-base"></i></button>
+                    </div>
+                    <div class="relative">
+                        <nav id="mp-cat-strip" aria-label="Categories"
+                             class="mp-cat-track grid grid-flow-col auto-cols-[140px] sm:auto-cols-[160px] gap-3 overflow-x-auto scroll-smooth snap-x snap-mandatory"></nav>
+                        <span id="mp-cat-fade-l" aria-hidden="true" class="hidden absolute inset-y-0 left-0 w-16 pointer-events-none bg-gradient-to-r from-[#09040f] to-transparent"></span>
+                        <span id="mp-cat-fade-r" aria-hidden="true" class="hidden absolute inset-y-0 right-0 w-16 pointer-events-none bg-gradient-to-l from-[#09040f] to-transparent"></span>
+                    </div>
+                    <div id="mp-cat-dots" aria-hidden="true" class="flex justify-center gap-1.5"></div>
+                </section>
 
                 // ── Tabs + tools ────────────────────────────────────────────
                 <div id="mp-toolbar" class="sticky top-[60px] z-20 -mx-4 sm:-mx-8 px-4 sm:px-8 bg-[#09040f]/85 backdrop-blur-xl">
@@ -152,8 +193,8 @@ pub fn MarketplacePage() -> impl IntoView {
                     <div id="adv-filter-panel" class="hidden my-3 p-4 bg-[#120b1f] border border-zinc-800/50 rounded-xl">
                         <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
                             <div>
-                                <label for="adv-max-price" class="text-[10px] text-zinc-500 uppercase tracking-wider font-medium mb-1.5 block">"Max price (credits)"</label>
-                                <input type="number" id="adv-max-price" placeholder="Any" min="0" class="w-full px-2.5 py-1.5 bg-white/[0.03] border border-zinc-800/50 rounded-lg text-zinc-50 text-xs outline-none focus:border-accent/50 transition-all" />
+                                <label for="adv-max-price" class="text-[10px] text-zinc-500 uppercase tracking-wider font-medium mb-1.5 block">"Max price ($)"</label>
+                                <input type="number" id="adv-max-price" placeholder="Any" min="0" step="0.5" class="w-full px-2.5 py-1.5 bg-white/[0.03] border border-zinc-800/50 rounded-lg text-zinc-50 text-xs outline-none focus:border-accent/50 transition-all" />
                             </div>
                             <div>
                                 <label for="adv-min-rating" class="text-[10px] text-zinc-500 uppercase tracking-wider font-medium mb-1.5 block">"Min Rating"</label>
@@ -296,6 +337,11 @@ pub fn MarketplacePage() -> impl IntoView {
             function coverStyle(slug) {
                 return 'background: radial-gradient(circle at 1px 1px, rgba(255,255,255,0.16) 1px, transparent 0) 0 0 / 14px 14px, linear-gradient(135deg, ' + catColor(slug) + ', #0c0715)';
             }
+            // Prices are stored in credits (1 credit = $0.10) but shown in
+            // dollars: "10 cr" told a visitor nothing, "$1.00" tells them
+            // everything.
+            const rzMoney = window.rzMoney || (cr => (cr / 10).toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
+            const priceText = cr => cr === 0 ? 'Free' : rzMoney(cr);
             function monogram(name) {
                 return String(name || '').split(/[\s_\-]+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
             }
@@ -365,13 +411,13 @@ pub fn MarketplacePage() -> impl IntoView {
             // ── Hero mosaic ──
             // Category-coloured tiles at first, so the hero never flashes empty,
             // then the first page's thumbnails once there are enough of them.
-            const HERO_TILES = 24;
+            const HERO_TILES = 36;
             function renderHeroPlaceholders() {
                 const el = document.getElementById('mp-hero-mosaic');
                 if (!el) return;
                 const slugs = Object.keys(CAT_COLORS);
                 el.innerHTML = Array.from({ length: HERO_TILES }, (_, i) =>
-                    `<span class="rounded-2xl" style="${coverStyle(slugs[(i * 5) % slugs.length])}"></span>`).join('');
+                    `<span class="aspect-square rounded-2xl" style="${coverStyle(slugs[(i * 5) % slugs.length])}"></span>`).join('');
             }
             function fillHeroMosaic(assets) {
                 if (heroFilled) return;
@@ -380,12 +426,12 @@ pub fn MarketplacePage() -> impl IntoView {
                 if (!el || thumbs.length < 6) return;
                 heroFilled = true;
                 el.innerHTML = Array.from({ length: HERO_TILES }, (_, i) =>
-                    `<img src="${mpEsc(thumbs[i % thumbs.length])}" alt="" decoding="async" class="w-full h-full object-cover rounded-2xl" />`).join('');
+                    `<img src="${mpEsc(thumbs[i % thumbs.length])}" alt="" decoding="async" class="w-full aspect-square object-cover rounded-2xl" />`).join('');
             }
 
             // ── Category tiles ──
             function catTileClass(active) {
-                return 'mp-cat-tile group relative h-[84px] sm:h-[92px] rounded-2xl overflow-hidden text-left ring-2 ring-inset transition-shadow '
+                return 'mp-cat-tile group relative snap-start h-[96px] sm:h-[110px] rounded-2xl overflow-hidden text-left ring-2 ring-inset transition-shadow '
                     + (active ? 'ring-accent' : 'ring-transparent');
             }
             function renderCatStrip(categories) {
@@ -402,11 +448,51 @@ pub fn MarketplacePage() -> impl IntoView {
                     </button>`;
                 }).join('');
                 for (const slug in catArt) paintCatArt(slug);
+                syncCatCarousel();
             }
             function paintCatArt(slug) {
                 const art = document.querySelector(`[data-cat="${CSS.escape(slug)}"] .mp-cat-art`);
                 if (art) art.style.background = `center / cover no-repeat url("${catArt[slug].replace(/"/g, '%22')}")`;
             }
+            // ── Category carousel ──
+            // One page is whatever fits; the arrows move most of a page so the
+            // last tile of this view stays in sight as the first of the next.
+            function scrollCats(dir) {
+                const el = document.getElementById('mp-cat-strip');
+                if (el) el.scrollBy({ left: dir * Math.max(160, el.clientWidth * 0.8) });
+            }
+            function syncCatCarousel() {
+                const el = document.getElementById('mp-cat-strip');
+                if (!el) return;
+                const max = el.scrollWidth - el.clientWidth;
+                const atStart = el.scrollLeft <= 2, atEnd = el.scrollLeft >= max - 2;
+                const prev = document.getElementById('mp-cat-prev'), next = document.getElementById('mp-cat-next');
+                if (prev) prev.disabled = atStart;
+                if (next) next.disabled = atEnd;
+                document.getElementById('mp-cat-fade-l')?.classList.toggle('hidden', atStart);
+                document.getElementById('mp-cat-fade-r')?.classList.toggle('hidden', atEnd);
+                // Everything fits: no arrows, no dots, nothing to page.
+                const fits = max <= 2;
+                [prev, next].forEach(b => b && b.classList.toggle('invisible', fits));
+                const dots = document.getElementById('mp-cat-dots');
+                if (!dots) return;
+                const pages = fits ? 0 : Math.ceil(el.scrollWidth / el.clientWidth);
+                const cur = atEnd ? pages - 1 : Math.round(el.scrollLeft / el.clientWidth);
+                const html = Array.from({ length: pages }, (_, i) =>
+                    `<span class="h-1.5 rounded-full transition-all duration-200 ${i === cur ? 'w-5 bg-purple-300' : 'w-1.5 bg-zinc-700'}"></span>`).join('');
+                if (dots.innerHTML !== html) dots.innerHTML = html;
+            }
+            (function () {
+                const el = document.getElementById('mp-cat-strip');
+                if (!el) return;
+                let raf = 0;
+                el.addEventListener('scroll', () => {
+                    cancelAnimationFrame(raf);
+                    raf = requestAnimationFrame(syncCatCarousel);
+                }, { passive: true });
+                window.addEventListener('resize', syncCatCarousel, { passive: true });
+            })();
+
             // A category tile takes the first real thumbnail seen in it, and
             // keeps it: later pages and filters only fill tiles still bare.
             function fillCategoryArt(assets) {
@@ -500,7 +586,8 @@ pub fn MarketplacePage() -> impl IntoView {
                 const maxPrice = document.getElementById('adv-max-price')?.value;
                 const minRating = document.getElementById('adv-min-rating')?.value;
                 const tag = document.getElementById('adv-tag')?.value?.trim();
-                advMaxPrice = maxPrice ? parseInt(maxPrice) : null;
+                // Entered in dollars, asked of the API in credits.
+                advMaxPrice = maxPrice ? Math.round(parseFloat(maxPrice) * 10) : null;
                 advTag = tag || '';
                 currentMinRating = parseInt(minRating) || 0;
                 currentPage = 1;
@@ -593,7 +680,7 @@ pub fn MarketplacePage() -> impl IntoView {
                 if (mpView === 'list') {
                     el.className = 'divide-y divide-zinc-800/30 rounded-2xl border border-zinc-800/40 bg-white/[0.01] overflow-hidden';
                     el.innerHTML = assets.map((a, i) => {
-                        const priceLabel = a.price_credits === 0 ? 'Free' : a.price_credits.toLocaleString() + ' credits';
+                        const priceLabel = priceText(a.price_credits);
                         return `<a href="/marketplace/asset/${mpEsc(a.slug)}" class="flex items-center gap-4 px-4 sm:px-5 py-3 hover:bg-white/[0.02] transition-all group" style="animation: mpFadeIn 0.2s ease both; animation-delay:${i * 10}ms">
                             <div class="relative w-20 h-14 rounded-lg overflow-hidden shrink-0 bg-zinc-900">${artHtml(a, 'text-lg')}</div>
                             <div class="flex-1 min-w-0">
@@ -603,30 +690,34 @@ pub fn MarketplacePage() -> impl IntoView {
                                     <span class="truncate">${mpEsc(a.creator_name)} · ${signalText(a)}</span>
                                 </div>
                             </div>
-                            <span class="text-sm font-semibold ${a.price_credits === 0 ? 'text-emerald-400' : 'text-amber-300'} min-w-[60px] text-right shrink-0">${priceLabel}</span>
+                            <span class="text-sm font-semibold ${a.price_credits === 0 ? 'text-zinc-400' : 'text-zinc-50'} min-w-[60px] text-right shrink-0">${priceLabel}</span>
                         </a>`;
                     }).join('');
                     return;
                 }
 
-                // The wall: square tiles, the art is the card. The name sits on
-                // a scrim at the bottom; on hover the price makes way for Open.
-                el.className = 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4';
+                // The wall: square art with the words underneath it, never on
+                // it. Plenty of thumbnails carry their own lettering, and a
+                // title laid over them collided with it; light thumbnails also
+                // turned the scrim to mud. The category is only named while
+                // browsing everything, since a filtered grid already says it.
+                // "Free" stays quiet grey; a price is the thing to notice.
+                el.className = 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-3 gap-y-6 sm:gap-x-5 sm:gap-y-8';
+                const showCat = currentCategory === 'all';
                 el.innerHTML = assets.map((a, i) => {
                     const free = a.price_credits === 0;
+                    const meta = (showCat ? mpEsc(catName(a.category)) + ' · ' : '') + signalText(a);
                     return `
-                    <a href="/marketplace/asset/${mpEsc(a.slug)}" class="group relative block aspect-square rounded-2xl overflow-hidden bg-zinc-900" style="animation: mpFadeIn 0.25s ease both; animation-delay: ${Math.min(i, 40) * 12}ms">
-                        ${artHtml(a, 'text-4xl sm:text-5xl')}
-                        <span class="absolute top-2.5 left-2.5 max-w-[70%] truncate px-2.5 py-1 rounded-full text-[11px] font-semibold text-white" style="background:${catColor(a.category)}">${mpEsc(catName(a.category))}</span>
-                        ${free ? '' : `<span class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-400 text-zinc-950">${a.price_credits.toLocaleString()} cr</span>`}
-                        <span class="absolute inset-x-0 bottom-0 px-3 sm:px-3.5 pt-10 pb-3 bg-gradient-to-b from-transparent to-[#08050e]/95">
-                            <span class="block text-sm sm:text-[15px] font-bold text-white truncate">${mpEsc(a.name)}</span>
-                            <span class="flex items-center gap-2 mt-1 text-xs text-zinc-300">
-                                <span class="truncate">${signalText(a)}</span>
-                                <span class="flex-1"></span>
-                                ${free ? '<span class="text-emerald-400 font-semibold sm:group-hover:hidden">Free</span>' : ''}
-                                <span class="hidden sm:group-hover:inline-flex px-2.5 py-1 rounded-lg bg-purple-600 text-white font-semibold">Open</span>
+                    <a href="/marketplace/asset/${mpEsc(a.slug)}" class="group flex flex-col gap-2.5 min-w-0" style="animation: mpFadeIn 0.25s ease both; animation-delay: ${Math.min(i, 40) * 12}ms">
+                        <span class="relative block aspect-square rounded-2xl overflow-hidden bg-zinc-900 ring-1 ring-inset ring-white/[0.06]">
+                            ${artHtml(a, 'text-4xl sm:text-5xl')}
+                        </span>
+                        <span class="flex items-start gap-2 min-w-0">
+                            <span class="flex-1 min-w-0">
+                                <span class="block text-sm sm:text-[15px] font-semibold text-zinc-50 truncate group-hover:text-purple-300 transition-colors">${mpEsc(a.name)}</span>
+                                <span class="block mt-0.5 text-xs sm:text-[13px] text-zinc-400 truncate">${meta}</span>
                             </span>
+                            <span class="shrink-0 text-xs sm:text-sm font-semibold ${free ? 'text-zinc-400' : 'text-zinc-50'}">${priceText(a.price_credits)}</span>
                         </span>
                     </a>`;
                 }).join('');
@@ -863,6 +954,22 @@ pub fn MarketplacePage() -> impl IntoView {
             }
             .mp-sort-tab:hover { color: #e4e4e7; }
             .mp-sort-tab[aria-selected="true"] { color: #fafafa; border-bottom-color: #a855f7; }
+
+            /* Category carousel: no scrollbar on any engine, round arrows. */
+            .mp-cat-track { scrollbar-width: none; -ms-overflow-style: none; }
+            .mp-cat-track::-webkit-scrollbar { display: none; }
+            .mp-cat-nav {
+                width: 40px; height: 40px; border-radius: 9999px; display: inline-flex;
+                align-items: center; justify-content: center; color: #f4f4f5;
+                background: #140c22; border: 1px solid #3f3f46; transition: border-color .15s, opacity .15s;
+            }
+            .mp-cat-nav:hover:not(:disabled) { border-color: #71717a; }
+            .mp-cat-nav:disabled { opacity: .35; cursor: default; }
+
+            /* The hero's text caret. */
+            @keyframes mpCaret { 50% { opacity: 0; } }
+            .mp-caret { animation: mpCaret 1.1s steps(1) infinite; }
+            @media (prefers-reduced-motion: reduce) { .mp-caret { animation: none; } }
 
             /* The renderer draws a "Back to Marketplace" link for the standalone
                page. In the overlay the marketplace is literally behind it and

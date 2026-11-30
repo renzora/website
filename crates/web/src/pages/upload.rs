@@ -186,11 +186,11 @@ pub fn UploadPage() -> impl IntoView {
                             </div>
 
                             <div>
-                                <label class="block text-sm text-zinc-400 mb-1.5">"Price (credits)"</label>
-                                <input type="number" id="w-price" min="0" value="0" oninput="updatePricePreview()"
+                                <label class="block text-sm text-zinc-400 mb-1.5">"Price (USD, 0 = free)"</label>
+                                <input type="number" id="w-price" min="0" step="0.10" value="0" oninput="updatePricePreview()"
                                     class="w-full px-4 py-3 bg-white/[0.02] border border-zinc-800/50 rounded-xl text-zinc-50 text-sm outline-none focus:border-accent/50 transition-all" />
                                 <p class="text-xs text-zinc-600 mt-1" id="price-preview">"Free, anyone can download"</p>
-                                <p class="text-xs text-zinc-600 mt-0.5">"You earn 80% of each sale. 1 credit = $0.10 USD."</p>
+                                <p class="text-xs text-zinc-600 mt-0.5">"You earn 80% of each sale."</p>
                             </div>
 
                             <div>
@@ -373,15 +373,19 @@ pub fn UploadPage() -> impl IntoView {
         // ──────────────────────────────────────
         // Price + credit/attribution
         // ──────────────────────────────────────
+        // The price box is in dollars; the API's price_credits is dollars x10
+        // (1 credit = $0.10), rounded so "1.99" can't send 19.900000000000002.
+        const rzMoney = window.rzMoney || (cr => ((cr || 0) / 10).toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
+        function priceCreditsFromInput() {
+            return Math.max(0, Math.round((parseFloat(document.getElementById('w-price').value) || 0) * 10));
+        }
         function updatePricePreview() {
-            const price = parseInt(document.getElementById('w-price').value) || 0;
+            const price = priceCreditsFromInput();
             const el = document.getElementById('price-preview');
             if (price === 0) {
                 el.textContent = 'Free — anyone can download';
             } else {
-                const usd = (price * 0.10).toFixed(2);
-                const earn = (price * 0.08).toFixed(2);
-                el.textContent = price + ' credits ($' + usd + ') — you earn ' + Math.floor(price * 0.8) + ' credits ($' + earn + ')';
+                el.textContent = rzMoney(price) + ' — you earn ' + rzMoney(Math.floor(price * 0.8));
             }
         }
 
@@ -624,7 +628,7 @@ pub fn UploadPage() -> impl IntoView {
                     name: name,
                     description: description,
                     category: category,
-                    price_credits: parseInt(document.getElementById('w-price').value) || 0,
+                    price_credits: priceCreditsFromInput(),
                     version: '1.0.0',
                     tags: selectedTags,
                     download_filename: downloadName(),

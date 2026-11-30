@@ -13,6 +13,11 @@
                 return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
             }
 
+            // Prices come from the API in credits (1 credit = $0.10); show dollars.
+            // Named apart from rzMoney: this file shares the global scope with the
+            // marketplace page's own `const rzMoney`, and a clash would throw.
+            function detailMoney(cr) { return ((cr || 0) / 10).toLocaleString('en-US', { style: 'currency', currency: 'USD' }); }
+
             let galleryItems = [];
             let activeGalleryIndex = 0;
 
@@ -439,7 +444,8 @@
                                     <div class="mt-4 flex gap-2">
                                         <input type="text" id="promo-input" placeholder="Promo code" maxlength="32" class="flex-1 px-3 py-2.5 bg-white/[0.02] border border-zinc-800/50 rounded-xl text-xs text-zinc-50 outline-none focus:border-accent/50 uppercase" />
                                     </div>
-                                    <button onclick="purchaseAsset('${a.id}')" class="w-full mt-2 px-4 py-3 rounded-xl text-sm font-semibold bg-accent text-white hover:bg-accent-hover transition-all hover:shadow-[0_0_20px_rgba(99,102,241,0.2)] flex items-center justify-center gap-2"><i class="ph ph-shopping-cart text-lg"></i>Buy for ${a.price_credits.toLocaleString()} credits</button>
+                                    <button onclick="purchaseAsset('${a.id}')" class="w-full mt-2 px-4 py-3 rounded-xl text-sm font-semibold bg-accent text-white hover:bg-accent-hover transition-all hover:shadow-[0_0_20px_rgba(99,102,241,0.2)] flex items-center justify-center gap-2"><i class="ph ph-shopping-cart text-lg"></i>Buy for ${detailMoney(a.price_credits)}</button>
+                                    <p class="text-xs text-zinc-500 text-center mt-2">Paid from your <a href="/wallet" class="text-accent hover:underline">balance</a></p>
                                 ` : `
                                     <a href="/login" class="block w-full mt-4 px-4 py-3 rounded-xl text-sm font-semibold bg-accent text-white hover:bg-accent-hover transition-all text-center">Sign in to purchase</a>
                                 `}

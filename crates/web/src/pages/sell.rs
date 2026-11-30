@@ -56,12 +56,12 @@ pub fn SellOnboardingPage() -> impl IntoView {
 
                                 <div>
                                     <h4 class="font-medium text-zinc-200 mb-1">"2. Revenue Share"</h4>
-                                    <p>"Creators receive 80% of each sale. Renzora retains a 20% platform fee to cover hosting, payment processing, and marketplace operations. Revenue is credited to your account balance in real-time."</p>
+                                    <p>"Creators receive 80% of each sale. Renzora retains a 20% platform fee to cover hosting, payment processing, and marketplace operations. Revenue is added to your earnings balance in real-time."</p>
                                 </div>
 
                                 <div>
                                     <h4 class="font-medium text-zinc-200 mb-1">"3. Payouts"</h4>
-                                    <p>"Withdrawals require a connected Stripe account. The minimum withdrawal is 500 credits ($50 USD). Credits are converted at $0.10 per credit. Payouts are processed via Stripe Connect."</p>
+                                    <p>"Withdrawals require a connected Stripe account. The minimum withdrawal is $50 USD. Payouts are processed via Stripe Connect."</p>
                                 </div>
 
                                 <div>

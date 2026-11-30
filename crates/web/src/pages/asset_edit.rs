@@ -123,8 +123,8 @@ pub fn AssetEditPage() -> impl IntoView {
                             <i class="ph ph-coins text-amber-400"></i> Pricing
                         </h2>
                         <div>
-                            <label class="block text-sm text-zinc-400 mb-1.5">Price in credits (0 = free)</label>
-                            <input type="number" id="edit-price" min="0" value="${a.price_credits}" oninput="updateEditPricePreview()"
+                            <label class="block text-sm text-zinc-400 mb-1.5">Price in USD (0 = free)</label>
+                            <input type="number" id="edit-price" min="0" step="0.10" value="${((a.price_credits || 0) / 10).toFixed(2)}" oninput="updateEditPricePreview()"
                                 class="w-full px-4 py-3 bg-white/[0.02] border border-zinc-800/50 rounded-xl text-zinc-50 text-sm outline-none focus:border-accent/50 transition-all" />
                             <p class="text-xs text-zinc-600 mt-1" id="edit-price-preview"></p>
                         </div>
@@ -356,16 +356,21 @@ pub fn AssetEditPage() -> impl IntoView {
                 }
             }
 
+            // The price box is in dollars (prefilled with credits / 10); the
+            // API's price_credits is dollars x10, rounded so "1.99" sends 20
+            // and not 19.900000000000002.
+            const rzMoney = window.rzMoney || (cr => ((cr || 0) / 10).toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
+            function editPriceCredits() {
+                return Math.max(0, Math.round((parseFloat(document.getElementById('edit-price')?.value) || 0) * 10));
+            }
             function updateEditPricePreview() {
-                const price = parseInt(document.getElementById('edit-price')?.value) || 0;
+                const price = editPriceCredits();
                 const el = document.getElementById('edit-price-preview');
                 if (!el) return;
                 if (price === 0) {
                     el.textContent = 'Free, anyone can download';
                 } else {
-                    const usd = (price * 0.10).toFixed(2);
-                    const earn = (price * 0.08).toFixed(2);
-                    el.textContent = `${price} credits ($${usd}), you earn ${Math.floor(price * 0.8)} credits ($${earn})`;
+                    el.textContent = `${rzMoney(price)} — you earn ${rzMoney(Math.floor(price * 0.8))}`;
                 }
             }
 
@@ -412,7 +417,7 @@ pub fn AssetEditPage() -> impl IntoView {
                     const body = {
                         name: document.getElementById('edit-name').value,
                         description: document.getElementById('edit-description').value,
-                        price_credits: parseInt(document.getElementById('edit-price').value) || 0,
+                        price_credits: editPriceCredits(),
                         // No `version`. It mirrors the current release and is
                         // only moved by publishing one; sending it from here
                         // could name a version no release has.

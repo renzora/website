@@ -50,7 +50,7 @@ pub fn DashboardPage() -> impl IntoView {
                                 <i class="ph ph-coins text-green-400 text-base"></i>
                             </div>
                             <div>
-                                <div class="text-xl font-bold"><span id="stat-earnings">"0"</span><span class="text-xs font-normal text-zinc-500 ml-1">"cr"</span></div>
+                                <div class="text-xl font-bold"><span id="stat-earnings">"$0.00"</span></div>
                                 <div class="text-[10px] text-zinc-500 uppercase tracking-wider">"Earnings"</div>
                             </div>
                         </div>
@@ -59,7 +59,7 @@ pub fn DashboardPage() -> impl IntoView {
                                 <i class="ph ph-wallet text-purple-400 text-base"></i>
                             </div>
                             <div>
-                                <div class="text-xl font-bold"><span id="stat-balance">"0"</span><span class="text-xs font-normal text-zinc-500 ml-1">"cr"</span></div>
+                                <div class="text-xl font-bold"><span id="stat-balance">"$0.00"</span></div>
                                 <div class="text-[10px] text-zinc-500 uppercase tracking-wider">"Balance"</div>
                             </div>
                         </div>
@@ -189,17 +189,24 @@ pub fn DashboardPage() -> impl IntoView {
                 renderAssets();
             }
 
+            // Money comes from the API in credits (1 credit = $0.10); show dollars.
+            const rzMoney = window.rzMoney || (cr => ((cr || 0) / 10).toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
+            const priceText = cr => cr === 0 ? 'Free' : rzMoney(cr);
+
             // ── Counter animation ──
-            function animateCounter(id, target) {
+            // `fmt` formats each frame; money counters pass rzMoney so they
+            // count up in dollars and land on the exact "$12.30".
+            function animateCounter(id, target, fmt) {
+                const show = fmt || (n => n.toLocaleString());
                 const el = document.getElementById(id);
-                if (!el || target === 0) { if (el) el.textContent = '0'; return; }
+                if (!el || !target) { if (el) el.textContent = show(0); return; }
                 let current = 0;
                 const steps = 25;
                 const inc = target / steps;
                 const timer = setInterval(() => {
                     current += inc;
                     if (current >= target) { current = target; clearInterval(timer); }
-                    el.textContent = Math.round(current).toLocaleString();
+                    el.textContent = show(Math.round(current));
                 }, 20);
             }
 
@@ -223,7 +230,7 @@ pub fn DashboardPage() -> impl IntoView {
                     </div>
                     <div class="flex items-center gap-3 shrink-0">
                         <div class="flex items-center gap-1.5 text-[11px]">${status}</div>
-                        <span class="text-xs text-zinc-400 min-w-[50px] text-right">${a.price_credits === 0 ? 'Free' : a.price_credits.toLocaleString() + ' cr'}</span>
+                        <span class="text-xs text-zinc-400 min-w-[50px] text-right">${priceText(a.price_credits)}</span>
                         <a href="/marketplace/asset/${a.slug}/edit" onclick="event.stopPropagation()" class="p-1.5 rounded-md text-zinc-700 hover:text-zinc-300 hover:bg-white/[0.05] transition-all opacity-0 group-hover:opacity-100"><i class="ph ph-pencil-simple text-sm"></i></a>
                     </div>
                 </a>`;
@@ -244,7 +251,7 @@ pub fn DashboardPage() -> impl IntoView {
                             <div class="text-sm font-medium truncate group-hover:text-accent transition-colors">${a.name}</div>
                             <div class="flex items-center justify-between mt-1.5 text-[11px] text-zinc-500">
                                 <span>${a.downloads.toLocaleString()} dl</span>
-                                <span class="font-medium ${a.price_credits === 0 ? 'text-emerald-400' : 'text-zinc-400'}">${a.price_credits === 0 ? 'Free' : a.price_credits.toLocaleString() + ' cr'}</span>
+                                <span class="font-medium ${a.price_credits === 0 ? 'text-emerald-400' : 'text-zinc-400'}">${priceText(a.price_credits)}</span>
                             </div>
                         </div>
                     </div>
@@ -304,7 +311,7 @@ pub fn DashboardPage() -> impl IntoView {
                             <span class="text-sm text-zinc-300 truncate">${e.asset_name}</span>
                         </div>
                         <div class="flex items-center gap-4 shrink-0">
-                            <span class="text-sm font-semibold text-green-400">+${e.amount.toLocaleString()}</span>
+                            <span class="text-sm font-semibold text-green-400">+${rzMoney(e.amount)}</span>
                             <span class="text-[11px] text-zinc-600 min-w-[70px] text-right">${fmtShortDate(e.created_at)}</span>
                         </div>
                     </div>
@@ -438,8 +445,8 @@ pub fn DashboardPage() -> impl IntoView {
                         const stats = await statsRes.json();
                         animateCounter('stat-assets', stats.total_assets);
                         animateCounter('stat-downloads', stats.total_downloads);
-                        animateCounter('stat-earnings', stats.total_earnings);
-                        animateCounter('stat-balance', stats.credit_balance);
+                        animateCounter('stat-earnings', stats.total_earnings, rzMoney);
+                        animateCounter('stat-balance', stats.credit_balance, rzMoney);
                     }
 
                     if (assetsRes.ok) {

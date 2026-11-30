@@ -9,11 +9,11 @@ pub fn WalletPage() -> impl IntoView {
                 // Success / cancelled banners
                 <div id="wallet-success" class="hidden mb-6 p-4 rounded-xl bg-green-500/10 border border-green-500/20 text-green-400 text-sm flex items-center gap-3">
                     <i class="ph ph-check-circle text-xl"></i>
-                    <span>"Payment successful! Your credits have been added."</span>
+                    <span>"Payment successful! Your balance has been topped up."</span>
                 </div>
                 <div id="wallet-cancelled" class="hidden mb-6 p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 text-sm flex items-center gap-3">
                     <i class="ph ph-warning text-xl"></i>
-                    <span>"Payment was cancelled. No credits were charged."</span>
+                    <span>"Payment was cancelled. You were not charged."</span>
                 </div>
                 <div id="wallet-error" class="hidden mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm flex items-center gap-3">
                     <i class="ph ph-x-circle text-xl"></i>
@@ -21,28 +21,28 @@ pub fn WalletPage() -> impl IntoView {
                 </div>
 
                 // Standalone success view, shown on a Stripe ?success return in
-                // place of the whole credits page, and it works signed out (the
-                // webhook credits the account regardless of the browser session).
+                // place of the whole wallet page, and it works signed out (the
+                // webhook tops up the account regardless of the browser session).
                 <div id="wallet-success-view" class="hidden text-center py-24">
                     <div class="inline-flex items-center justify-center w-20 h-20 rounded-full bg-green-500/10 border border-green-500/30 mb-6">
                         <i class="ph ph-check-circle text-5xl text-green-400"></i>
                     </div>
                     <h1 class="text-3xl font-bold tracking-tight mb-2">"Payment successful!"</h1>
-                    <p class="text-zinc-400 max-w-md mx-auto mb-8">"Your credits have been added to your account. If you started this from the editor, your balance updates there automatically, no need to refresh."</p>
+                    <p class="text-zinc-400 max-w-md mx-auto mb-8">"Your balance has been topped up. If you started this from the editor, your balance updates there automatically, no need to refresh."</p>
                     <div class="flex items-center justify-center gap-3">
-                        <a href="/wallet" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-accent text-white hover:bg-accent-hover transition-colors">"View my credits"</a>
+                        <a href="/wallet" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-accent text-white hover:bg-accent-hover transition-colors">"View my balance"</a>
                         <a href="/marketplace" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-surface-card border border-zinc-800 text-zinc-300 hover:text-white transition-colors">"Browse marketplace"</a>
                     </div>
                 </div>
 
-                // The credits page proper, hidden on a success return.
+                // The wallet page proper, hidden on a success return.
                 <div id="wallet-main">
 
                 // Header
                 <div class="mb-10 flex flex-wrap items-start justify-between gap-4">
                     <div>
-                        <h1 class="text-3xl font-bold tracking-tight">"Credits"</h1>
-                        <p class="text-zinc-500 text-sm mt-1">"Purchase credits to buy assets, plugins, and themes from the marketplace."</p>
+                        <h1 class="text-3xl font-bold tracking-tight">"Wallet"</h1>
+                        <p class="text-zinc-500 text-sm mt-1">"Add funds to your balance to buy assets, plugins, and themes from the marketplace."</p>
                     </div>
                     <a href="/gifts" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-white/[0.04] border border-zinc-800 text-zinc-300 hover:border-accent hover:text-white transition-all shrink-0">
                         <i class="ph ph-gift text-base"></i>"Gift cards"
@@ -56,32 +56,31 @@ pub fn WalletPage() -> impl IntoView {
                         <p class="text-[11px] font-medium text-zinc-500 uppercase tracking-widest mb-1">"Balance"</p>
                         <div class="flex items-baseline gap-2">
                             <span id="wallet-balance" class="text-4xl font-extrabold tracking-tight text-zinc-50">"..."</span>
-                            <span class="text-sm text-zinc-500">"credits"</span>
                         </div>
-                        <p class="text-[11px] text-zinc-600 mt-2">"1 credit = $0.10 USD"</p>
+                        <p class="text-[11px] text-zinc-600 mt-2">"Spend it on anything in the marketplace."</p>
                     </div>
                     <div class="p-6 bg-surface-card border border-zinc-800 rounded-xl">
                         <p class="text-[11px] font-medium text-zinc-500 uppercase tracking-widest mb-1">"Earnings"</p>
                         <div class="flex items-baseline gap-2">
                             <span id="wallet-earnings" class="text-2xl font-bold text-emerald-400">"..."</span>
-                            <span class="text-xs text-zinc-500">"credits"</span>
                         </div>
-                        <p class="text-[10px] text-zinc-600 mt-1.5">"From sales and referrals. Withdraw to your bank, or convert to spendable credits."</p>
+                        <p class="text-[10px] text-zinc-600 mt-1.5">"From sales and referrals. Withdraw to your bank, or move it into your spendable balance."</p>
                         <button onclick="convertEarnings()" class="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/[0.04] border border-zinc-800 text-zinc-300 hover:border-accent hover:text-white transition-all">
-                            <i class="ph ph-arrows-left-right"></i>"Convert to credits"
+                            <i class="ph ph-arrows-left-right"></i>"Move to balance"
                         </button>
                     </div>
                     <div class="p-6 bg-surface-card border border-zinc-800 rounded-xl">
                         <p class="text-[11px] font-medium text-zinc-500 uppercase tracking-widest mb-1">"Total Spent"</p>
                         <span id="wallet-spent" class="text-2xl font-bold text-zinc-50">"..."</span>
-                        <p class="text-[10px] text-zinc-600 mt-1.5">"Purchased credits can be spent or gifted, but never withdrawn."</p>
+                        <p class="text-[10px] text-zinc-600 mt-1.5">"Funds you add can be spent or gifted, but never withdrawn."</p>
                     </div>
                 </div>
 
-                // Credit tiers
+                // Top-up tiers. The API still takes credits, so each card carries
+                // its credits amount ($5 = 50 credits) and shows only the dollars.
                 <div class="mb-12">
-                    <h2 class="text-lg font-semibold mb-1">"Add Credits"</h2>
-                    <p class="text-zinc-500 text-xs mb-5">"Select a pack below. You'll be redirected to Stripe for secure payment."</p>
+                    <h2 class="text-lg font-semibold mb-1">"Add Funds"</h2>
+                    <p class="text-zinc-500 text-xs mb-5">"Pick an amount below. You'll be redirected to Stripe for secure payment."</p>
 
                     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="tier-grid">
                         <TierCard credits=50    price="$5"    tag=""           color="zinc"   />
@@ -93,11 +92,12 @@ pub fn WalletPage() -> impl IntoView {
                     // Custom amount
                     <div class="mt-4 flex items-center gap-3">
                         <div class="relative flex-1 max-w-xs">
-                            <i class="ph ph-coins absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500"></i>
-                            <input type="number" id="custom-amount" min="50" step="10" placeholder="Custom amount (min 50)"
+                            <i class="ph ph-currency-dollar absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500"></i>
+                            <input type="number" id="custom-amount" min="5" step="1" placeholder="Custom amount (min $5)"
                                 class="w-full pl-9 pr-4 py-2.5 bg-surface-card border border-zinc-800 rounded-lg text-zinc-50 text-sm outline-none focus:border-accent transition-colors" />
                         </div>
-                        <button onclick="buyCredits(parseInt(document.getElementById('custom-amount').value))"
+                        // Typed in dollars; buyCredits() takes credits, so x10.
+                        <button onclick="buyCredits(Math.round(parseFloat(document.getElementById('custom-amount').value) * 10))"
                             class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-surface-card border border-zinc-800 text-zinc-300 hover:border-accent hover:text-white transition-all">
                             <i class="ph ph-arrow-right text-base"></i>"Purchase"
                         </button>
@@ -129,8 +129,7 @@ pub fn WalletPage() -> impl IntoView {
                                 </div>
                                 <div>
                                     <p class="text-[11px] font-medium text-zinc-500 uppercase tracking-widest">"Total Earned"</p>
-                                    <span id="referral-earned" class="text-2xl font-bold text-purple-400">"0"</span>
-                                    <span class="text-xs text-zinc-500">" credits"</span>
+                                    <span id="referral-earned" class="text-2xl font-bold text-purple-400">"$0.00"</span>
                                 </div>
                             </div>
                         </div>
@@ -160,7 +159,7 @@ pub fn WalletPage() -> impl IntoView {
                 // Sign-in prompt
                 <div id="wallet-signin" class="hidden text-center py-20">
                     <i class="ph ph-wallet text-5xl text-zinc-700 mb-4"></i>
-                    <p class="text-zinc-500 mb-5">"Sign in to manage your credits."</p>
+                    <p class="text-zinc-500 mb-5">"Sign in to manage your balance."</p>
                     <a href="/login" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-accent text-white hover:bg-accent-hover transition-colors">"Sign In"</a>
                 </div>
 
@@ -182,7 +181,12 @@ pub fn WalletPage() -> impl IntoView {
                 return d ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
             }
 
+            // Every amount from the API is in credits (1 credit = $0.10); the
+            // page shows dollars. Falls back if nav's helper is not there yet.
+            const rzMoney = window.rzMoney || (cr => ((cr || 0) / 10).toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
+
             let token = null;
+            let earningsCredits = 0;
             let allTx = [];
             let txFilter = 'all';
             let txPage = 1;
@@ -191,8 +195,8 @@ pub fn WalletPage() -> impl IntoView {
                 const params = new URLSearchParams(window.location.search);
 
                 // On a successful Stripe return, show ONLY the celebration, not
-                // the credits page, and do it whether or not the browser session
-                // is signed in (the webhook credits the account server-side).
+                // the wallet page, and do it whether or not the browser session
+                // is signed in (the webhook tops up the account server-side).
                 if (params.get('success') === 'true') {
                     document.getElementById('wallet-main')?.classList.add('hidden');
                     document.getElementById('wallet-success-view')?.classList.remove('hidden');
@@ -242,24 +246,28 @@ pub fn WalletPage() -> impl IntoView {
                     const res = await fetch('/api/credits/balance', { headers: { 'Authorization': 'Bearer ' + token } });
                     if (!res.ok) throw new Error();
                     const data = await res.json();
-                    document.getElementById('wallet-balance').textContent = data.credit_balance.toLocaleString();
-                    document.getElementById('wallet-earnings').textContent = (data.earnings_balance ?? 0).toLocaleString();
-                    // Update nav credits too
+                    earningsCredits = data.earnings_balance ?? 0;
+                    document.getElementById('wallet-balance').textContent = rzMoney(data.credit_balance);
+                    document.getElementById('wallet-earnings').textContent = rzMoney(earningsCredits);
+                    // Update the nav balance pill too
                     const navCredits = document.getElementById('nav-credits');
-                    if (navCredits) navCredits.textContent = data.credit_balance.toLocaleString();
+                    if (navCredits) navCredits.textContent = rzMoney(data.credit_balance);
                 } catch(e) {
-                    document.getElementById('wallet-balance').textContent = '0';
-                    document.getElementById('wallet-earnings').textContent = '0';
+                    earningsCredits = 0;
+                    document.getElementById('wallet-balance').textContent = rzMoney(0);
+                    document.getElementById('wallet-earnings').textContent = rzMoney(0);
                 }
             }
 
             async function convertEarnings() {
                 if (!token) return;
-                const cur = parseInt(document.getElementById('wallet-earnings').textContent.replace(/,/g, '')) || 0;
-                if (cur <= 0) { showError('You have no earnings to convert.'); return; }
-                const input = prompt('Convert how many earnings credits into spendable credits? (You have ' + cur.toLocaleString() + ')\n\nNote: converted credits can no longer be withdrawn.', cur);
+                // Raw credits kept by loadBalance(); the shown text is "$1,234.50".
+                const cur = earningsCredits;
+                if (cur <= 0) { showError('You have no earnings to move.'); return; }
+                const input = prompt('Move how much of your earnings into your spendable balance, in USD? (You have ' + rzMoney(cur) + ')\n\nNote: moved funds can no longer be withdrawn.', (cur / 10).toFixed(2));
                 if (input === null) return;
-                const amount = parseInt(input);
+                // Entered in dollars; the API takes credits.
+                const amount = Math.round(parseFloat(String(input).replace(/[$,\s]/g, '')) * 10);
                 if (!amount || amount <= 0) { showError('Enter a valid amount.'); return; }
                 try {
                     const res = await fetch('/api/credits/convert-earnings', {
@@ -287,12 +295,12 @@ pub fn WalletPage() -> impl IntoView {
                     allTx.forEach(t => {
                         if (t.type === 'purchase') spent += Math.abs(t.amount);
                     });
-                    document.getElementById('wallet-spent').textContent = spent.toLocaleString();
+                    document.getElementById('wallet-spent').textContent = rzMoney(spent);
 
                     renderTx();
                 } catch(e) {
                     document.getElementById('tx-list').innerHTML = '<p class="text-center text-zinc-600 py-12 text-sm">Failed to load history.</p>';
-                    document.getElementById('wallet-spent').textContent = '0';
+                    document.getElementById('wallet-spent').textContent = rzMoney(0);
                 }
             }
 
@@ -325,7 +333,7 @@ pub fn WalletPage() -> impl IntoView {
                 }
 
                 const TX_META = {
-                    topup:             { icon: 'ph-plus-circle',        color: 'text-green-400',   label: 'Credit Top-up' },
+                    topup:             { icon: 'ph-plus-circle',        color: 'text-green-400',   label: 'Balance Top-up' },
                     purchase:          { icon: 'ph-shopping-cart',      color: 'text-amber-400',   label: 'Purchase' },
                     earning:           { icon: 'ph-arrow-down-left',    color: 'text-blue-400',    label: 'Creator Earning' },
                     referral:          { icon: 'ph-users',              color: 'text-purple-400',  label: 'Referral Reward' },
@@ -337,7 +345,7 @@ pub fn WalletPage() -> impl IntoView {
                     donation:          { icon: 'ph-hand-heart',         color: 'text-pink-400',    label: 'Donation' },
                     withdrawal:        { icon: 'ph-bank',               color: 'text-red-400',     label: 'Withdrawal' },
                     withdrawal_refund: { icon: 'ph-arrow-counter-clockwise', color: 'text-green-400', label: 'Withdrawal Refund' },
-                    admin_credit:      { icon: 'ph-shield-check',       color: 'text-green-400',   label: 'Credit Adjustment' },
+                    admin_credit:      { icon: 'ph-shield-check',       color: 'text-green-400',   label: 'Balance Adjustment' },
                     refund:            { icon: 'ph-arrow-counter-clockwise', color: 'text-green-400', label: 'Refund' },
                     refund_debit:      { icon: 'ph-arrow-counter-clockwise', color: 'text-red-400', label: 'Sale Refunded' },
                 };
@@ -347,7 +355,7 @@ pub fn WalletPage() -> impl IntoView {
                     const meta = TX_META[t.type] || { icon: 'ph-receipt', color: 'text-zinc-400', label: t.type };
                     const icon = meta.icon, iconColor = meta.color, label = meta.label;
                     const amountColor = isPositive ? 'text-green-400' : 'text-red-400';
-                    const sign = isPositive ? '+' : '';
+                    const sign = isPositive ? '+' : '-';
                     const date = fmtDate(t.created_at);
                     const border = i > 0 ? 'border-t border-zinc-800/50' : '';
 
@@ -360,15 +368,16 @@ pub fn WalletPage() -> impl IntoView {
                                 <p class="text-sm text-zinc-200">${label}</p>
                                 <p class="text-xs text-zinc-600">${date}</p>
                             </div>
-                            <span class="text-sm font-semibold ${amountColor} tabular-nums">${sign}${Math.abs(t.amount).toLocaleString()}</span>
+                            <span class="text-sm font-semibold ${amountColor} tabular-nums">${sign}${rzMoney(Math.abs(t.amount))}</span>
                         </div>`;
                 }).join('');
             }
 
             async function buyCredits(amount) {
                 if (!token) { window.location.href = '/login'; return; }
+                // `amount` is credits (the custom box converts dollars x10).
                 if (!amount || amount < 50) {
-                    showError('Minimum purchase is 50 credits ($5.00).');
+                    showError('Minimum top-up is $5.00.');
                     return;
                 }
 
@@ -399,7 +408,7 @@ pub fn WalletPage() -> impl IntoView {
                     document.getElementById('referral-section').classList.remove('hidden');
                     document.getElementById('referral-link').value = window.location.origin + '/register?ref=' + data.referral_code;
                     document.getElementById('referral-count').textContent = data.referral_count.toLocaleString();
-                    document.getElementById('referral-earned').textContent = data.total_earned.toLocaleString();
+                    document.getElementById('referral-earned').textContent = rzMoney(data.total_earned);
                 } catch(e) {}
             }
 
@@ -459,9 +468,9 @@ fn TierCard(
         <button data-buy-btn onclick={format!("buyCredits({})", credits)}
             class={format!("relative flex flex-col items-center gap-2 p-6 bg-surface-card rounded-xl border {} hover:bg-white/[0.02] transition-all cursor-pointer group", border_class)}>
             {tag_view}
-            <span class="text-2xl font-bold text-zinc-50 group-hover:text-white transition-colors">{credits.to_string()}</span>
-            <span class="text-xs text-zinc-500">"credits"</span>
-            <span class="mt-1 text-sm font-semibold text-accent">{price}</span>
+            // Reads "Add $5"; `credits` is only what buyCredits() sends the API.
+            <span class="text-xs text-zinc-500">"Add"</span>
+            <span class="text-2xl font-bold text-zinc-50 group-hover:text-white transition-colors">{price}</span>
         </button>
     }
 }

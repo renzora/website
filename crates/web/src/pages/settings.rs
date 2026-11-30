@@ -80,9 +80,9 @@ pub fn SettingsPage() -> impl IntoView {
                         <div id="withdraw-section" class="hidden">
                             <div class="border-t border-zinc-800 pt-4 mt-4">
                                 <h3 class="text-sm font-semibold mb-3">"Withdraw Earnings"</h3>
-                                <p class="text-xs text-zinc-500 mb-3">"Withdrawals come from your earnings balance (sales and referrals), purchased credits can't be withdrawn. Minimum 500 credits ($50), converted at $0.10 each. "<span id="withdraw-available" class="text-zinc-400"></span></p>
+                                <p class="text-xs text-zinc-500 mb-3">"Withdrawals come from your earnings balance (sales and referrals), funds you added yourself can't be withdrawn. Minimum withdrawal is $50. "<span id="withdraw-available" class="text-zinc-400"></span></p>
                                 <div class="flex gap-2">
-                                    <input type="number" id="withdraw-amount" min="500" step="100" placeholder="Amount in credits (min 500)"
+                                    <input type="number" id="withdraw-amount" min="50" step="1" placeholder="Amount in USD (min $50)"
                                         class="flex-1 px-3 py-2.5 bg-surface border border-zinc-800 rounded-lg text-zinc-50 text-sm outline-none focus:border-accent" />
                                     <button onclick="requestWithdrawal()" id="withdraw-btn"
                                         class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-green-600 text-white hover:bg-green-500 transition-colors">
@@ -149,6 +149,9 @@ pub fn SettingsPage() -> impl IntoView {
 
         <script>
             r#"
+            // Earnings and withdrawals are credits in the API (1 credit = $0.10);
+            // people see and type dollars.
+            const rzMoney = window.rzMoney || (cr => ((cr || 0) / 10).toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
             function getToken() {
                 return document.cookie.match('(^|;)\\s*token\\s*=\\s*([^;]+)')?.pop();
             }
@@ -326,11 +329,11 @@ pub fn SettingsPage() -> impl IntoView {
                 } catch(e) { showMsg('error', e.message); }
             }
 
-            // Withdrawal amount preview
+            // Withdrawal amount preview. The box is already in dollars, so this
+            // only flags the minimum (the API minimum is 500 credits = $50).
             document.getElementById('withdraw-amount')?.addEventListener('input', function() {
-                const amount = parseInt(this.value) || 0;
-                const usd = (amount * 0.10).toFixed(2);
-                document.getElementById('withdraw-usd').textContent = amount >= 500 ? `= $${usd} USD` : 'Minimum 500 credits ($50)';
+                const dollars = parseFloat(this.value) || 0;
+                document.getElementById('withdraw-usd').textContent = dollars > 0 && dollars < 50 ? 'Minimum withdrawal is $50' : '';
             });
 
             async function loadEarningsAvailable() {
@@ -341,15 +344,16 @@ pub fn SettingsPage() -> impl IntoView {
                     if (!res.ok) return;
                     const data = await res.json();
                     document.getElementById('withdraw-available').textContent =
-                        'Available: ' + (data.earnings_balance ?? 0).toLocaleString() + ' credits.';
+                        'Available: ' + rzMoney(data.earnings_balance ?? 0) + '.';
                 } catch(e) {}
             }
 
             async function requestWithdrawal() {
                 const token = getToken();
                 if (!token) return;
-                const amount = parseInt(document.getElementById('withdraw-amount').value);
-                if (!amount || amount < 500) { showMsg('error', 'Minimum withdrawal is 500 credits ($50)'); return; }
+                // Typed in dollars; the API takes credits (x10).
+                const amount = Math.round(parseFloat(document.getElementById('withdraw-amount').value) * 10);
+                if (!amount || amount < 500) { showMsg('error', 'Minimum withdrawal is $50'); return; }
 
                 const btn = document.getElementById('withdraw-btn');
                 btn.disabled = true;
@@ -363,7 +367,8 @@ pub fn SettingsPage() -> impl IntoView {
                     });
                     const data = await res.json();
                     if (res.ok) {
-                        showMsg('success', data.message);
+                        // The API's message names credits; say it in dollars here.
+                        showMsg('success', 'Withdrawal of ' + rzMoney(amount) + ' initiated');
                         document.getElementById('withdraw-amount').value = '';
                         document.getElementById('withdraw-usd').textContent = '';
                         loadWithdrawals();
@@ -394,8 +399,7 @@ pub fn SettingsPage() -> impl IntoView {
                         return `
                             <div class="flex items-center justify-between py-2.5 border-b border-zinc-800/50 last:border-0">
                                 <div>
-                                    <span class="text-sm font-medium">${w.amount_credits.toLocaleString()} credits</span>
-                                    <span class="text-xs text-zinc-500 ml-2">($${(w.amount_usd_cents / 100).toFixed(2)})</span>
+                                    <span class="text-sm font-medium">${(w.amount_usd_cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })}</span>
                                 </div>
                                 <div class="flex items-center gap-3">
                                     <span class="text-xs ${color}">${w.status}</span>

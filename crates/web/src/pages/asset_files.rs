@@ -249,14 +249,15 @@ pub fn AssetFilesPage() -> impl IntoView {
             }
 
             function lockedCard(view) {
-                const price = A.price_credits.toLocaleString();
+                // price_credits is credits (1 credit = $0.10); show dollars.
+                const price = (window.rzMoney || (cr => ((cr || 0) / 10).toLocaleString('en-US', { style: 'currency', currency: 'USD' })))(A.price_credits);
                 return `
                     <div class="border border-zinc-800/50 rounded-2xl bg-white/[0.01] px-6 py-14 text-center">
                         <i class="ph ph-lock-simple text-3xl text-zinc-700"></i>
                         <p class="text-sm text-zinc-400 mt-3">This file is part of a paid asset.</p>
                         <p class="text-xs text-zinc-600 mt-1">${esc(view.name)} · ${fmtSize(view.size)}</p>
                         <a href="/marketplace/asset/${A.slug}" class="inline-flex items-center gap-2 mt-5 px-5 py-2.5 rounded-xl text-sm font-semibold bg-accent text-white hover:bg-accent-hover transition-all">
-                            <i class="ph ph-shopping-cart"></i> Buy for ${price} credits
+                            <i class="ph ph-shopping-cart"></i> Buy for ${price}
                         </a>
                         <p class="text-xs text-zinc-600 mt-4">Documentation and licence files are readable without purchasing.</p>
                     </div>`;

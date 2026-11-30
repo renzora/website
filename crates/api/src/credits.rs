@@ -17,6 +17,14 @@ use uuid::Uuid;
 
 use crate::{error::ApiError, middleware, middleware::AuthUser, AppState};
 
+/// Credits as the dollars the site shows them as (1 credit = $0.10), for any
+/// message a person reads. Balances stay in credits underneath.
+fn usd(credits: i64) -> String {
+    let sign = if credits < 0 { "-" } else { "" };
+    let c = credits.unsigned_abs();
+    format!("{sign}${}.{:02}", c / 10, (c % 10) * 10)
+}
+
 pub fn router() -> Router<AppState> {
     let protected = Router::new()
         .route("/balance", get(get_balance))
@@ -169,7 +177,7 @@ async fn create_topup(
     })?;
 
     if body.amount < 50 {
-        return Err(ApiError::Validation("Minimum top-up is 50 credits".into()));
+        return Err(ApiError::Validation("Minimum top-up is $5.00".into()));
     }
 
     // 1 credit = $0.10 USD (10 credits = $1.00)
@@ -186,7 +194,7 @@ async fn create_topup(
             ("line_items[0][price_data][currency]", "usd"),
             (
                 "line_items[0][price_data][product_data][name]",
-                &format!("{} Renzora Credits", body.amount),
+                "Renzora balance top-up",
             ),
             (
                 "line_items[0][price_data][unit_amount]",
@@ -592,11 +600,11 @@ async fn purchase_asset(
 
     let msg = if promo_discount > 0 {
         format!(
-            "Purchased {} for {} credits (promo: {}% off platform fee)",
-            asset.name, asset.price_credits, promo_discount
+            "Purchased {} for {} (promo: {}% off platform fee)",
+            asset.name, usd(asset.price_credits), promo_discount
         )
     } else {
-        format!("Purchased {} for {} credits", asset.name, asset.price_credits)
+        format!("Purchased {} for {}", asset.name, usd(asset.price_credits))
     };
 
     Ok(Json(PurchaseResponse {
@@ -838,7 +846,7 @@ async fn request_withdrawal(
                 .unwrap_or(0);
 
             Ok(Json(serde_json::json!({
-                "message": format!("Withdrawal of {} credits (${:.2}) initiated", withdrawal.amount_credits, withdrawal.amount_usd_cents as f64 / 100.0),
+                "message": format!("Withdrawal of ${:.2} initiated", withdrawal.amount_usd_cents as f64 / 100.0),
                 "new_balance": new_balance,
                 "withdrawal_id": withdrawal.id,
             })))
@@ -989,7 +997,7 @@ async fn redeem_voucher(
                 "ok": true,
                 "type": "credit",
                 "amount": amount,
-                "message": format!("Credited {} credits to your account", amount),
+                "message": format!("Added {} to your balance", usd(amount)),
             })))
         }
         "asset_discount" => {
@@ -1023,12 +1031,12 @@ async fn make_donation(
     Json(body): Json<DonateBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     if body.amount < 1 {
-        return Err(ApiError::Validation("Minimum donation is 1 credit".into()));
+        return Err(ApiError::Validation("Minimum donation is $0.10".into()));
     }
 
     let user = User::find_by_id(&state.db, auth.user_id).await?.ok_or(ApiError::NotFound)?;
     if user.credit_balance < body.amount {
-        return Err(ApiError::Validation("Insufficient credits".into()));
+        return Err(ApiError::Validation("Insufficient balance".into()));
     }
 
     // Deduct credits
@@ -1082,13 +1090,13 @@ async fn send_gift_card(
     Json(body): Json<SendGiftBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     if body.amount < 10 {
-        return Err(ApiError::Validation("Minimum gift is 10 credits".into()));
+        return Err(ApiError::Validation("Minimum gift is $1.00".into()));
     }
 
     // Check balance
     let user = User::find_by_id(&state.db, auth.user_id).await?.ok_or(ApiError::NotFound)?;
     if user.credit_balance < body.amount {
-        return Err(ApiError::Validation("Insufficient credits".into()));
+        return Err(ApiError::Validation("Insufficient balance".into()));
     }
 
     // Find recipient if specified
@@ -1187,7 +1195,7 @@ async fn update_auto_topup(
     let amount = body.topup_amount_credits.unwrap_or(500);
 
     if threshold < 0 || amount < 50 {
-        return Err(ApiError::Validation("Threshold must be >= 0, amount must be >= 50 credits".into()));
+        return Err(ApiError::Validation("The threshold can't be negative, and the top-up must be at least $5.00".into()));
     }
 
     let topup = AutoTopup::upsert(&state.db, auth.user_id, body.enabled, threshold, amount).await?;

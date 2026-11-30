@@ -5,7 +5,7 @@ pub fn GiftsPage() -> impl IntoView {
     view! {
         <section class="max-w-2xl mx-auto py-12 px-4">
             <h1 class="text-2xl font-bold text-zinc-100 mb-2">"Gift Cards"</h1>
-            <p class="text-sm text-zinc-400 mb-8">"Send credits to friends as a gift."</p>
+            <p class="text-sm text-zinc-400 mb-8">"Send money from your balance to friends as a gift."</p>
 
             <div id="gift-auth" class="hidden">
                 // Send gift form
@@ -17,8 +17,8 @@ pub fn GiftsPage() -> impl IntoView {
                             <input id="gift-recipient" type="text" class="w-full px-4 py-2.5 bg-zinc-900 border border-zinc-700 rounded-xl text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-accent/50" placeholder="username" />
                         </div>
                         <div>
-                            <label class="text-xs text-zinc-400 block mb-1">"Amount (min 10 credits)"</label>
-                            <input id="gift-amount" type="number" min="10" class="w-full px-4 py-2.5 bg-zinc-900 border border-zinc-700 rounded-xl text-sm text-zinc-200 focus:outline-none focus:border-accent/50" placeholder="100" />
+                            <label class="text-xs text-zinc-400 block mb-1">"Amount in USD (min $1)"</label>
+                            <input id="gift-amount" type="number" min="1" step="0.10" class="w-full px-4 py-2.5 bg-zinc-900 border border-zinc-700 rounded-xl text-sm text-zinc-200 focus:outline-none focus:border-accent/50" placeholder="10.00" />
                         </div>
                         <div>
                             <label class="text-xs text-zinc-400 block mb-1">"Message (optional)"</label>
@@ -59,6 +59,9 @@ pub fn GiftsPage() -> impl IntoView {
         <script>
         r##"
         (async function() {
+            // Gift amounts are credits in the API (1 credit = $0.10); people
+            // see and type dollars.
+            var rzMoney = window.rzMoney || function(cr) { return ((cr || 0) / 10).toLocaleString('en-US', { style: 'currency', currency: 'USD' }); };
             var token = document.cookie.match('(^|;)\\s*token\\s*=\\s*([^;]+)')?.pop();
             if (token) {
                 document.getElementById('gift-auth').classList.remove('hidden');
@@ -70,13 +73,14 @@ pub fn GiftsPage() -> impl IntoView {
             // Send gift
             document.getElementById('send-gift-btn').addEventListener('click', async function() {
                 var recipient = document.getElementById('gift-recipient').value.trim();
-                var amount = parseInt(document.getElementById('gift-amount').value);
+                // Typed in dollars, sent as credits.
+                var amount = Math.round(parseFloat(document.getElementById('gift-amount').value) * 10);
                 var message = document.getElementById('gift-message').value;
                 var errorEl = document.getElementById('gift-error');
                 var successEl = document.getElementById('gift-success');
                 errorEl.classList.add('hidden'); successEl.classList.add('hidden');
 
-                if (!amount || amount < 10) { errorEl.textContent = 'Minimum gift is 10 credits'; errorEl.classList.remove('hidden'); return; }
+                if (!amount || amount < 10) { errorEl.textContent = 'Minimum gift is $1.00'; errorEl.classList.remove('hidden'); return; }
 
                 var body = { amount: amount, message: message };
                 if (recipient) body.recipient_username = recipient;
@@ -89,7 +93,7 @@ pub fn GiftsPage() -> impl IntoView {
                 var data = await res.json();
                 if (data.code) {
                     if (data.auto_redeemed) {
-                        successEl.textContent = 'Gift sent! ' + amount + ' credits delivered to ' + recipient;
+                        successEl.textContent = 'Gift sent! ' + rzMoney(amount) + ' delivered to ' + recipient;
                     } else {
                         successEl.textContent = 'Gift card created! Code: ' + data.code + ' (share this with the recipient)';
                     }
@@ -115,7 +119,7 @@ pub fn GiftsPage() -> impl IntoView {
                 });
                 var data = await res.json();
                 if (data.ok) {
-                    successEl.textContent = 'Redeemed! ' + data.amount + ' credits added to your account';
+                    successEl.textContent = 'Redeemed! ' + rzMoney(data.amount) + ' added to your balance';
                     successEl.classList.remove('hidden');
                     document.getElementById('redeem-code').value = '';
                     loadHistory();
@@ -144,7 +148,7 @@ pub fn GiftsPage() -> impl IntoView {
                         '<span class="text-[10px] px-2 py-0.5 rounded-full bg-success/15 text-success">Received</span>';
                     var status = g.status === 'redeemed' ? '<span class="text-[10px] text-zinc-500">Redeemed</span>' : '<span class="text-[10px] text-accent">Code: ' + g.code + '</span>';
                     return '<div class="flex items-center justify-between py-2 px-3 bg-zinc-800/30 rounded-lg">' +
-                        '<div class="flex items-center gap-2">' + badge + '<span class="text-sm text-zinc-300">' + g.amount + ' credits</span></div>' +
+                        '<div class="flex items-center gap-2">' + badge + '<span class="text-sm text-zinc-300">' + rzMoney(g.amount) + '</span></div>' +
                         '<div class="flex items-center gap-3">' + status + '<span class="text-[10px] text-zinc-600">' + new Date(g.created_at).toLocaleDateString() + '</span></div>' +
                     '</div>';
                 }).join('');

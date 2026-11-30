@@ -26,7 +26,7 @@ pub fn DonatePage() -> impl IntoView {
             <div id="goal-card" class="hidden bg-surface-card border border-zinc-800 rounded-2xl p-6 mb-8">
                 <div class="flex items-baseline justify-between flex-wrap gap-2 mb-3">
                     <h2 id="goal-title" class="text-base font-semibold text-zinc-100"></h2>
-                    <div class="text-sm text-zinc-400"><span id="goal-current" class="font-bold text-accent"></span>" / "<span id="goal-target"></span>" credits this month"</div>
+                    <div class="text-sm text-zinc-400"><span id="goal-current" class="font-bold text-accent"></span>" / "<span id="goal-target"></span>" this month"</div>
                 </div>
                 <div class="h-4 rounded-full bg-zinc-800 overflow-hidden border border-zinc-700/50">
                     <div id="goal-bar" class="h-full bg-gradient-to-r from-accent to-purple-500 rounded-full transition-all duration-700" style="width:0%"></div>
@@ -70,14 +70,19 @@ pub fn DonatePage() -> impl IntoView {
             <div id="donate-form" class="hidden bg-surface-card border border-zinc-800 rounded-2xl p-6 mb-6 scroll-mt-24">
                 <h2 class="text-base font-semibold text-zinc-200 mb-1">"Make a Donation"</h2>
                 <p class="text-xs text-zinc-500 mb-4">"Donate this month to appear on the supporters wall. Your tier is set by your month-to-date total."</p>
+                // Paid from the site balance. Presets and the box are dollars;
+                // the script sends credits (x10) to /api/credits/donate.
                 <div class="grid grid-cols-4 gap-2 mb-4">
-                    <button class="donate-preset px-4 py-3 bg-zinc-800/50 border border-zinc-700 rounded-xl text-sm text-zinc-300 hover:border-accent/50 hover:text-accent transition-colors" data-amount="10">"10"</button>
-                    <button class="donate-preset px-4 py-3 bg-zinc-800/50 border border-zinc-700 rounded-xl text-sm text-zinc-300 hover:border-accent/50 hover:text-accent transition-colors" data-amount="50">"50"</button>
-                    <button class="donate-preset px-4 py-3 bg-zinc-800/50 border border-zinc-700 rounded-xl text-sm text-zinc-300 hover:border-accent/50 hover:text-accent transition-colors" data-amount="100">"100"</button>
-                    <button class="donate-preset px-4 py-3 bg-zinc-800/50 border border-zinc-700 rounded-xl text-sm text-zinc-300 hover:border-accent/50 hover:text-accent transition-colors" data-amount="500">"500"</button>
+                    <button class="donate-preset px-4 py-3 bg-zinc-800/50 border border-zinc-700 rounded-xl text-sm text-zinc-300 hover:border-accent/50 hover:text-accent transition-colors" data-amount="1">"$1"</button>
+                    <button class="donate-preset px-4 py-3 bg-zinc-800/50 border border-zinc-700 rounded-xl text-sm text-zinc-300 hover:border-accent/50 hover:text-accent transition-colors" data-amount="5">"$5"</button>
+                    <button class="donate-preset px-4 py-3 bg-zinc-800/50 border border-zinc-700 rounded-xl text-sm text-zinc-300 hover:border-accent/50 hover:text-accent transition-colors" data-amount="10">"$10"</button>
+                    <button class="donate-preset px-4 py-3 bg-zinc-800/50 border border-zinc-700 rounded-xl text-sm text-zinc-300 hover:border-accent/50 hover:text-accent transition-colors" data-amount="50">"$50"</button>
                 </div>
                 <div class="flex gap-3 mb-4">
-                    <input id="donate-amount" type="number" min="1" class="flex-1 px-4 py-2.5 bg-zinc-900 border border-zinc-700 rounded-xl text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-accent/50" placeholder="Custom amount" />
+                    <div class="relative flex-1">
+                        <span class="absolute left-4 top-1/2 -translate-y-1/2 text-sm text-zinc-500">"$"</span>
+                        <input id="donate-amount" type="number" min="0.10" step="0.10" class="w-full pl-7 pr-4 py-2.5 bg-zinc-900 border border-zinc-700 rounded-xl text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-accent/50" placeholder="Custom amount (USD)" />
+                    </div>
                     <input id="donate-message" type="text" class="flex-1 px-4 py-2.5 bg-zinc-900 border border-zinc-700 rounded-xl text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-accent/50" placeholder="Message (optional)" />
                 </div>
                 <div class="flex items-center justify-between">
@@ -117,7 +122,7 @@ pub fn DonatePage() -> impl IntoView {
                     <button id="guest-donate-btn" class="px-6 py-2.5 bg-accent hover:bg-accent-hover text-white text-sm font-medium rounded-xl transition-colors">"Donate with card"</button>
                 </div>
                 <div id="guest-error" class="hidden text-xs text-red-400 mt-2"></div>
-                <p class="text-xs text-zinc-500 mt-3 text-center">"Already have an account? "<a href="/login" class="text-accent hover:text-accent-hover">"Sign in to donate with credits"</a></p>
+                <p class="text-xs text-zinc-500 mt-3 text-center">"Already have an account? "<a href="/login" class="text-accent hover:text-accent-hover">"Sign in to donate from your balance"</a></p>
             </div>
 
             // Other ways to give
@@ -188,22 +193,22 @@ pub fn DonatePage() -> impl IntoView {
                     <div class="text-center p-4 bg-surface-card border border-zinc-800 rounded-xl">
                         <div class="text-2xl mb-1" style="color: #cd7f32">"♥"</div>
                         <div class="text-xs font-medium text-zinc-300">"Bronze"</div>
-                        <div class="text-[10px] text-zinc-500">"100+ all-time"</div>
+                        <div class="text-[10px] text-zinc-500">"$10+ all-time"</div>
                     </div>
                     <div class="text-center p-4 bg-surface-card border border-zinc-800 rounded-xl">
                         <div class="text-2xl mb-1" style="color: #c0c0c0">"♥"</div>
                         <div class="text-xs font-medium text-zinc-300">"Silver"</div>
-                        <div class="text-[10px] text-zinc-500">"500+ all-time"</div>
+                        <div class="text-[10px] text-zinc-500">"$50+ all-time"</div>
                     </div>
                     <div class="text-center p-4 bg-surface-card border border-zinc-800 rounded-xl">
                         <div class="text-2xl mb-1" style="color: #ffd700">"♥"</div>
                         <div class="text-xs font-medium text-zinc-300">"Gold"</div>
-                        <div class="text-[10px] text-zinc-500">"1000+ all-time"</div>
+                        <div class="text-[10px] text-zinc-500">"$100+ all-time"</div>
                     </div>
                     <div class="text-center p-4 bg-surface-card border border-zinc-800 rounded-xl">
                         <div class="text-2xl mb-1" style="color: #e5e4e2">"♥"</div>
                         <div class="text-xs font-medium text-zinc-300">"Platinum"</div>
-                        <div class="text-[10px] text-zinc-500">"5000+ all-time"</div>
+                        <div class="text-[10px] text-zinc-500">"$500+ all-time"</div>
                     </div>
                 </div>
             </div>
@@ -211,7 +216,8 @@ pub fn DonatePage() -> impl IntoView {
 
         <script>
         r##"
-        // Tier ladder, thresholds are month-to-date donation totals (credits).
+        // Tier ladder, thresholds are month-to-date donation totals in credits
+        // (what the API compares against); the page shows them as dollars.
         var TIERS = [
             { slug: 'bronze',   name: 'Bronze',   credits: 50,   color: '#cd7f32', perks: [] },
             { slug: 'silver',   name: 'Silver',   credits: 100,  color: '#c0c0c0', perks: [] },
@@ -231,7 +237,10 @@ pub fn DonatePage() -> impl IntoView {
 
         var token = document.cookie.match('(^|;)\\s*token\\s*=\\s*([^;]+)')?.pop();
 
-        function usd(c) { return '$' + (c * 0.1).toLocaleString(undefined, {maximumFractionDigits: 0}); }
+        // Every donation figure from the API is credits (1 credit = $0.10).
+        // usd() is for whole-dollar thresholds ("$25"); rzMoney() for amounts.
+        function usd(c) { return '$' + (c * 0.1).toLocaleString('en-US', {maximumFractionDigits: 0}); }
+        var rzMoney = window.rzMoney || function(cr) { return ((cr || 0) / 10).toLocaleString('en-US', { style: 'currency', currency: 'USD' }); };
         function esc(t) { var d = document.createElement('div'); d.textContent = t || ''; return d.innerHTML; }
 
         function tierCard(t) {
@@ -244,7 +253,7 @@ pub fn DonatePage() -> impl IntoView {
                         '<i class="ph ph-medal text-xl" style="color:' + t.color + '"></i>' +
                     '</div>' +
                     '<div><div class="text-lg font-bold" style="color:' + t.color + '">' + t.name + '</div>' +
-                    '<div class="text-xs text-zinc-400">' + t.credits.toLocaleString() + '+ credits <span class="text-zinc-600">(' + usd(t.credits) + ')</span></div></div>' +
+                    '<div class="text-xs text-zinc-400">' + usd(t.credits) + '+ a month</div></div>' +
                 '</div>' +
                 (perkChips ? '<div class="flex flex-wrap gap-1.5 mt-3">' + perkChips + '</div>' : '') +
             '</button>';
@@ -255,7 +264,7 @@ pub fn DonatePage() -> impl IntoView {
         function pickTier(credits) {
             var input = document.getElementById('donate-amount');
             if (!input) { window.location.href = '/login'; return; }
-            input.value = credits;
+            input.value = (credits / 10).toFixed(2); // the box is dollars
             document.getElementById('donate-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
             input.focus();
         }
@@ -266,9 +275,9 @@ pub fn DonatePage() -> impl IntoView {
         (async function init() {
             fetch('/api/credits/donate/sponsors').then(r => r.json()).then(data => {
                 var s = data.stats || {};
-                document.getElementById('stat-month').textContent = (s.this_month || 0).toLocaleString();
+                document.getElementById('stat-month').textContent = rzMoney(s.this_month || 0);
                 document.getElementById('stat-donors').textContent = (s.donors || 0).toLocaleString();
-                document.getElementById('stat-alltime').textContent = (s.all_time || 0).toLocaleString();
+                document.getElementById('stat-alltime').textContent = rzMoney(s.all_time || 0);
                 renderGoal(data.goal);
                 renderWall(data.sponsors || []);
                 renderPastDonors(data.past_donors || []);
@@ -289,7 +298,7 @@ pub fn DonatePage() -> impl IntoView {
                         '<span class="text-base w-8 text-center">' + medal + '</span>' +
                         '<div class="w-8 h-8 rounded-full bg-zinc-800 flex items-center justify-center text-xs font-bold text-zinc-400">' + esc(name[0].toUpperCase()) + '</div>' +
                         '<span class="flex-1 text-sm text-zinc-200">' + esc(name) + '</span>' +
-                        '<span class="text-sm font-medium text-accent">' + (d.total || 0).toLocaleString() + ' credits</span>' +
+                        '<span class="text-sm font-medium text-accent">' + rzMoney(d.total || 0) + '</span>' +
                     '</div>';
                 }).join('');
             }).catch(() => {});
@@ -310,7 +319,8 @@ pub fn DonatePage() -> impl IntoView {
             });
 
             document.getElementById('donate-btn')?.addEventListener('click', async function() {
-                var amount = parseInt(document.getElementById('donate-amount').value);
+                // Typed in dollars; the API takes credits.
+                var amount = Math.round(parseFloat(document.getElementById('donate-amount').value) * 10);
                 var message = document.getElementById('donate-message').value;
                 var anonymous = document.getElementById('donate-anon').checked;
                 var errorEl = document.getElementById('donate-error');
@@ -326,7 +336,7 @@ pub fn DonatePage() -> impl IntoView {
                 });
                 var data = await res.json();
                 if (data.ok) {
-                    var msg = 'Thank you! You donated ' + amount + ' credits. Total: ' + (data.total_donated || 0).toLocaleString();
+                    var msg = 'Thank you! You donated ' + rzMoney(amount) + '. Total: ' + rzMoney(data.total_donated || 0);
                     if (data.new_badges && data.new_badges.length) {
                         msg += ',🏅 You earned the ' + data.new_badges.map(function(b) { return b.name; }).join(' and ') + ' badge' + (data.new_badges.length > 1 ? 's' : '') + '!';
                     }
@@ -388,8 +398,8 @@ pub fn DonatePage() -> impl IntoView {
             if (!goal || !goal.enabled) return;
             document.getElementById('goal-card').classList.remove('hidden');
             document.getElementById('goal-title').textContent = goal.title || 'Community Goal';
-            document.getElementById('goal-current').textContent = (goal.current || 0).toLocaleString();
-            document.getElementById('goal-target').textContent = (goal.target || 0).toLocaleString();
+            document.getElementById('goal-current').textContent = rzMoney(goal.current || 0);
+            document.getElementById('goal-target').textContent = usd(goal.target || 0);
             document.getElementById('goal-desc').textContent = goal.description || '';
             var pct = goal.percent || 0;
             document.getElementById('goal-percent').textContent = pct + '%';
@@ -417,7 +427,7 @@ pub fn DonatePage() -> impl IntoView {
                 var isCorp = slug.indexOf('corp_') === 0;
                 html += '<div class="text-center mb-10">';
                 html += '<h3 class="text-lg font-bold text-zinc-100">' + t.name + '</h3>';
-                if (t.credits > 0) html += '<p class="text-xs text-zinc-500 mb-4">' + t.credits.toLocaleString() + '+ credits this month</p>';
+                if (t.credits > 0) html += '<p class="text-xs text-zinc-500 mb-4">' + usd(t.credits) + '+ this month</p>';
                 else html += '<p class="text-xs text-zinc-500 mb-4">This month</p>';
 
                 if (isCorp) {
@@ -471,9 +481,9 @@ pub fn DonatePage() -> impl IntoView {
                 document.getElementById('sponsor-editor').classList.remove('hidden');
                 var t = data.tier ? TIER_NAMES[data.tier] : null;
                 var status = data.month_total > 0
-                    ? 'You have donated ' + data.month_total.toLocaleString() + ' credits this month' + (t ? ' (' + t.name + ' tier)' : '') + '. Customize your wall listing.'
+                    ? 'You have donated ' + rzMoney(data.month_total) + ' this month' + (t ? ' (' + t.name + ' tier)' : '') + '. Customize your wall listing.'
                     : 'You are a past donator. Donate again this month to return to the wall, set up your listing here.';
-                if (!data.link_eligible) status += ' Links show from Titanium (1,000/mo); logos from Diamond (2,500/mo).';
+                if (!data.link_eligible) status += ' Links show from Titanium ($100/mo); logos from Diamond ($250/mo).';
                 document.getElementById('sponsor-status').textContent = status;
                 if (data.profile) {
                     document.getElementById('sponsor-name').value = data.profile.display_name || '';
