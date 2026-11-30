@@ -5,7 +5,7 @@ pub fn TermsPage() -> impl IntoView {
     view! {
         <section class="max-w-3xl mx-auto py-12 px-4">
             <h1 class="text-2xl font-bold text-zinc-100 mb-2">"Terms of Service"</h1>
-            <p class="text-xs text-zinc-500 mb-8">"Last updated: March 2026"</p>
+            <p class="text-xs text-zinc-500 mb-8">"Last updated: November 2026"</p>
 
             <div class="prose prose-invert prose-sm max-w-none space-y-6 text-zinc-400">
                 <div>
@@ -21,13 +21,13 @@ pub fn TermsPage() -> impl IntoView {
                 <div>
                     <h2 class="text-lg font-semibold text-zinc-200 mb-2">"3. Marketplace"</h2>
                     <p>"Renzora operates a marketplace where users can buy and sell digital assets including 3D models, textures, scripts, plugins, and games. Sellers retain ownership of their original content. By listing an asset, you grant Renzora a licence to distribute it through the Platform. Buyers receive a licence to use purchased assets according to the licence type selected by the seller."</p>
-                    <p>"Renzora charges a commission on marketplace sales. Credits purchased on the Platform are non-refundable except where required by law, and cannot be withdrawn or exchanged for money; only creator earnings are eligible for withdrawal."</p>
+                    <p>"Renzora charges a commission on marketplace sales. Funds you add to your Renzora balance are non-refundable except where required by law, and cannot be withdrawn or exchanged for money; only creator earnings are eligible for withdrawal."</p>
                 </div>
 
                 <div>
-                    <h2 class="text-lg font-semibold text-zinc-200 mb-2">"4. Credits and Payments"</h2>
-                    <p>"Credits are a virtual currency used on the Platform. 1 credit = $0.10 USD. Credits can be purchased via Stripe. Credits are non-transferable except through Platform features (gift cards, purchases, donations). Renzora reserves the right to adjust credit balances in cases of fraud, chargebacks, or errors."</p>
-                    <p>"Creator withdrawals are processed via Stripe Connect. Minimum withdrawal is 500 credits ($50 USD). Renzora is not responsible for delays caused by payment processors."</p>
+                    <h2 class="text-lg font-semibold text-zinc-200 mb-2">"4. Balance and Payments"</h2>
+                    <p>"Your Renzora balance is a prepaid amount, shown in US dollars, that can only be used on the Platform. Funds can be added via Stripe. Internally, balances are recorded in credits, where 1 credit equals $0.10 USD; the Renzora editor may display amounts in credits. Your balance is non-transferable except through Platform features (gift cards, purchases, donations). Renzora reserves the right to adjust balances in cases of fraud, chargebacks, or errors."</p>
+                    <p>"Creator withdrawals are processed via Stripe Connect. Minimum withdrawal is $50 USD. Renzora is not responsible for delays caused by payment processors."</p>
                 </div>
 
                 <div>
@@ -54,7 +54,7 @@ pub fn TermsPage() -> impl IntoView {
 
                 <div>
                     <h2 class="text-lg font-semibold text-zinc-200 mb-2">"9. Termination"</h2>
-                    <p>"Renzora may suspend or terminate your account for violation of these terms. You may delete your account at any time through Settings. Upon termination, your credits are forfeited except where withdrawal is available and you are eligible."</p>
+                    <p>"Renzora may suspend or terminate your account for violation of these terms. You may delete your account at any time through Settings. Upon termination, your balance is forfeited except where withdrawal is available and you are eligible."</p>
                 </div>
 
                 <div>
