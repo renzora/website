@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Extension, Multipart, Path, Query, State},
+    extract::{DefaultBodyLimit, Extension, Multipart, Path, Query, State},
     routing::{delete, get, post, put},
     Json, Router,
 };
@@ -21,14 +21,24 @@ use uuid::Uuid;
 
 use crate::{error::ApiError, middleware, middleware::AuthUser, preview, AppState};
 
+/// Largest single asset file, checked in each upload handler.
+const MAX_ASSET_FILE_BYTES: usize = 2 * 1024 * 1024 * 1024;
+
+/// Request body cap for the routes that take an asset's files: one maximum
+/// file plus room for the cover image and the rest of the form. The app-wide
+/// limit is 50 MB, which is right for everything else and turned away every
+/// listing over 50 MB here. `nginx.conf` allows the same on these routes.
+const ASSET_UPLOAD_BODY_LIMIT: usize = MAX_ASSET_FILE_BYTES + 64 * 1024 * 1024;
+
 pub fn router() -> Router<AppState> {
+    let upload_limit = || DefaultBodyLimit::max(ASSET_UPLOAD_BODY_LIMIT);
     let protected = Router::new()
-        .route("/upload", post(upload_asset))
+        .route("/upload", post(upload_asset).layer(upload_limit()))
         .route("/my-assets", get(my_assets))
         .route("/purchased", get(purchased_assets))
         .route("/:id/update", put(update_asset))
-        .route("/:id/files", put(update_asset_files))
-        .route("/:id/releases", post(create_release))
+        .route("/:id/files", put(update_asset_files).layer(upload_limit()))
+        .route("/:id/releases", post(create_release).layer(upload_limit()))
         .route("/:id/releases/:release_id", put(update_release).delete(delete_release))
         .route("/:id/comments", post(add_comment))
         .route("/comments/:comment_id", delete(delete_comment))
@@ -366,8 +376,8 @@ async fn upload_asset(
                     .bytes()
                     .await
                     .map_err(|e| ApiError::Validation(format!("Failed to read file: {e}")))?;
-                if data.len() > 200 * 1024 * 1024 {
-                    return Err(ApiError::Validation("File exceeds 200MB limit".into()));
+                if data.len() > MAX_ASSET_FILE_BYTES {
+                    return Err(ApiError::Validation("File exceeds 2GB limit".into()));
                 }
                 uploaded_files.push((filename, data.to_vec()));
             }
@@ -845,8 +855,8 @@ async fn update_asset_files(
                 let filename = field.file_name().unwrap_or("asset.zip").to_string();
                 let data = field.bytes().await
                     .map_err(|e| ApiError::Validation(format!("Failed to read file: {e}")))?;
-                if data.len() > 200 * 1024 * 1024 {
-                    return Err(ApiError::Validation("File exceeds 200MB limit".into()));
+                if data.len() > MAX_ASSET_FILE_BYTES {
+                    return Err(ApiError::Validation("File exceeds 2GB limit".into()));
                 }
                 new_files.push((filename, data.to_vec()));
             }
@@ -3788,8 +3798,8 @@ async fn create_release(
                     .bytes()
                     .await
                     .map_err(|e| ApiError::Validation(format!("Failed to read file: {e}")))?;
-                if data.len() > 200 * 1024 * 1024 {
-                    return Err(ApiError::Validation("File exceeds 200MB limit".into()));
+                if data.len() > MAX_ASSET_FILE_BYTES {
+                    return Err(ApiError::Validation("File exceeds 2GB limit".into()));
                 }
                 files.push((filename, data.to_vec()));
             }
