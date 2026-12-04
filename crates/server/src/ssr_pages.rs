@@ -33,6 +33,12 @@ pub async fn doc_article(db_unused: PgPool, full_slug: String, req: Request<Body
         None => (full.to_string(), String::new()),
     };
     let valid = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '/' | '.')) && !s.contains("..");
+    // Screenshots live beside the pages (`docs/<version>/images/foo.png`), so
+    // they version with the text and sync from the engine repo with it. A
+    // page links them relatively, which resolves to this same route.
+    if let Some(response) = doc_image(full, valid).await {
+        return response;
+    }
     let mut dto = DocSsr { version: version.clone(), slug: slug.clone(), ..Default::default() };
     if valid(&version) && !slug.is_empty() && valid(&slug) {
         let path = std::path::Path::new("docs").join(&version).join(format!("{slug}.md"));
@@ -52,6 +58,42 @@ pub async fn doc_article(db_unused: PgPool, full_slug: String, req: Request<Body
         }
     }
     render_with(dto, req).await
+}
+
+/// Serve an image file from a docs version folder, or `None` when the path is
+/// not an image (so it renders as a page). Only whitelisted image extensions
+/// are served, never the markdown or `_sidebar.json`.
+async fn doc_image(full: &str, valid: fn(&str) -> bool) -> Option<Response> {
+    let ext = full.rsplit_once('.')?.1.to_ascii_lowercase();
+    let mime = match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "gif" => "image/gif",
+        "svg" => "image/svg+xml",
+        _ => return None,
+    };
+    let not_found = || {
+        Response::builder()
+            .status(axum::http::StatusCode::NOT_FOUND)
+            .body(Body::empty())
+            .unwrap_or_default()
+    };
+    if !valid(full) {
+        return Some(not_found());
+    }
+    let bytes = match tokio::fs::read(std::path::Path::new("docs").join(full)).await {
+        Ok(bytes) => bytes,
+        Err(_) => return Some(not_found()),
+    };
+    Some(
+        Response::builder()
+            .header(axum::http::header::CONTENT_TYPE, mime)
+            .header(axum::http::header::CACHE_CONTROL, "public, max-age=3600")
+            .body(Body::from(bytes))
+            .unwrap_or_default(),
+    )
 }
 
 /// `GET /marketplace/asset/:slug` — SEO landing for a marketplace asset.
