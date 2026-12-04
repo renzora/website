@@ -55,12 +55,15 @@ pub fn DocArticle() -> impl IntoView {
     // client-rendered landing (which arrives ~2s later). renderLanding() then
     // swaps in the full landing with the same heading (no visible flash).
     let landing = ssr_body.is_none().then(|| view! {
-        <h1 class="text-3xl font-bold mb-2">"Renzora Documentation"</h1>
-        <p class="text-zinc-400 text-sm mb-8">"Guides, references and the API for the Renzora Bevy editor."</p>
+        <div class="max-w-5xl">
+            <p class="text-xs font-semibold uppercase tracking-[0.14em] text-accent mb-3">"Renzora Docs"</p>
+            <h1 class="text-4xl font-bold mb-4" style="border:none;padding:0;">"Welcome to the Renzora docs"</h1>
+            <p class="text-zinc-300 text-base leading-relaxed max-w-3xl mb-6">"Renzora is a free, open-source game engine with its own editor, built on Bevy and written in Rust."</p>
+        </div>
     });
     let default_head = view! {
         <Title text="Renzora Documentation, Bevy Editor Guides & API" />
-        <Meta name="description" content="Documentation for Renzora, the open-source Bevy editor: getting started, the scene editor, Lua & Rhai scripting, materials, plugins, physics and cross-platform export." />
+        <Meta name="description" content="Documentation for Renzora, the open-source game engine and editor built on Bevy: making games in the editor, Rust scripting, plugins, engine internals and cross-platform export." />
     };
     view! {
         {head.is_none().then_some(default_head)}
@@ -91,32 +94,129 @@ pub fn DocArticle() -> impl IntoView {
                 return '<h1 class="text-2xl font-bold mb-4">Page not found</h1><p class="text-zinc-400 text-sm">This page hasn\'t been written yet.</p><a href="/docs" class="text-accent text-sm mt-4 inline-block">Back to docs</a>';
             }
 
+            // The two paths a reader can take. Each names the pages that make the
+            // best first steps; a step is shown only if this version's sidebar has
+            // that page, so an older version (with other slugs) still renders, and
+            // falls back to the first pages of the matching sidebar group.
+            const DOC_PATHS = [
+                {
+                    level: 'basic',
+                    icon: 'ph-game-controller',
+                    title: 'Make a game',
+                    blurb: 'Learn the editor one step at a time, with pictures. Place objects, light a scene, write a small Rust script and ship your game. No engine knowledge needed.',
+                    ring: 'hover:border-accent/60',
+                    tint: 'bg-accent/10 text-accent',
+                    steps: ['getting-started/welcome', 'getting-started/installation', 'getting-started/editor-tour', 'getting-started/first-scene', 'gameplay/rust-scripts', 'shipping/exporting'],
+                },
+                {
+                    level: 'advanced',
+                    icon: 'ph-wrench',
+                    title: 'Develop the engine',
+                    blurb: 'Build Renzora from source, learn how it fits together, write plugins and editor panels, and contribute back. For Rust and Bevy developers.',
+                    ring: 'hover:border-secondary/60',
+                    tint: 'bg-secondary/10 text-secondary',
+                    steps: ['setup/building-from-source', 'setup/architecture', 'extending/plugins', 'extending/native-plugins', 'editor-dev/panels', 'contributing/guide'],
+                },
+            ];
+
+            const DOC_COMMUNITY = [
+                { href: 'https://discord.gg/9UHUGUyDJv', icon: 'ph-discord-logo', title: 'Discord', blurb: 'Ask questions, share what you are making and chat with the developers.', hover: 'group-hover:text-[#5865F2]' },
+                { href: 'https://youtube.com/@renzoragame', icon: 'ph-youtube-logo', title: 'YouTube', blurb: 'Devlogs, feature walkthroughs and tutorials.', hover: 'group-hover:text-[#FF0000]' },
+                { href: 'https://github.com/renzora/engine', icon: 'ph-github-logo', title: 'GitHub', blurb: 'The source code, issues and bug reports.', hover: 'group-hover:text-white' },
+                { href: 'https://bevy.org/learn/', icon: 'ph-bird', title: 'Bevy docs', blurb: 'Renzora is built on Bevy. Its guides help when you script in Rust.', hover: 'group-hover:text-secondary' },
+            ];
+
             function renderLanding(sidebar, version) {
                 window.__landingSidebar = sidebar; window.__landingVersion = version;
                 const groups = (sidebar.groups || []);
                 const el = document.getElementById('doc-content');
+                const titles = {};
+                groups.forEach(g => (g.categories || []).forEach(c => (c.pages || []).forEach(p => { titles[p.slug] = p.title; })));
+                const link = slug => `/docs/${version}/${slug}`;
+                const pathSteps = (path, i) => {
+                    let steps = path.steps.filter(s => titles[s]);
+                    if (!steps.length) {
+                        const g = groups.find(g => g.level === path.level) || groups[i];
+                        steps = g ? (g.categories || []).flatMap(c => c.pages || []).slice(0, 6).map(p => p.slug) : [];
+                    }
+                    return steps;
+                };
                 el.innerHTML = `
-                    <h1 class="text-3xl font-bold mb-2">${sidebar.label}</h1>
-                    <p class="text-zinc-400 text-sm mb-8">${sidebar.description}</p>
-                    ${groups.map(group => `
-                        <div class="mb-10">
-                            <h2 class="text-sm font-bold uppercase tracking-wider text-accent/80 mb-4" style="border:none;padding:0;">${group.group}</h2>
-                            ${group.categories.map(cat => `
-                                <div class="mb-6">
-                                    <h3 class="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-3">${cat.category}</h3>
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                        ${cat.pages.map(p => `
-                                            <a href="/docs/${version}/${p.slug}" class="flex items-center gap-3 p-3 bg-surface-card border border-zinc-800 rounded-xl hover:border-zinc-700 transition-all group">
-                                                <span class="text-sm font-medium group-hover:text-accent transition-colors">${p.title}</span>
-                                                <span class="flex-1"></span>
-                                                <i class="ph ph-caret-right text-zinc-600 group-hover:text-zinc-400 transition-colors"></i>
-                                            </a>
+                    <div class="max-w-5xl">
+                        <section class="mb-12">
+                            <p class="text-xs font-semibold uppercase tracking-[0.14em] text-accent mb-3">Renzora Docs · ${version}</p>
+                            <h1 class="text-4xl font-bold mb-4" style="border:none;padding:0;">Welcome to the Renzora docs</h1>
+                            <p class="text-zinc-300 text-base leading-relaxed max-w-3xl mb-6">
+                                Renzora is a free, open-source game engine with its own editor, built on
+                                <a href="https://bevy.org" target="_blank" rel="noopener noreferrer" class="text-secondary hover:text-secondary-hover">Bevy</a>
+                                and written in Rust. You download one app and get everything: the editor you build your game in, and the runtime your game ships with.
+                            </p>
+                            <div class="flex flex-wrap gap-3">
+                                <a href="/download" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-accent text-white hover:bg-accent-hover transition-colors"><i class="ph ph-download-simple"></i>Download Renzora</a>
+                                ${titles['getting-started/welcome'] ? `<a href="${link('getting-started/welcome')}" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-white/5 text-zinc-100 border border-zinc-700/60 hover:border-zinc-500 transition-colors">Start reading<i class="ph ph-arrow-right"></i></a>` : ''}
+                            </div>
+                        </section>
+
+                        <section class="mb-12">
+                            <h2 class="text-xl font-bold mb-1" style="border:none;padding:0;">Choose your path</h2>
+                            <p class="text-zinc-400 text-sm mb-5">The docs come in two tracks. Pick the one that fits what you want to do; you can switch any time.</p>
+                            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                ${DOC_PATHS.map((path, i) => `
+                                    <div class="flex flex-col p-6 bg-surface-card border border-zinc-800 rounded-2xl ${path.ring} transition-colors">
+                                        <div class="flex items-center gap-3 mb-3">
+                                            <span class="inline-flex items-center justify-center w-10 h-10 rounded-xl ${path.tint}"><i class="ph ${path.icon} text-xl"></i></span>
+                                            <h3 class="text-lg font-bold" style="border:none;padding:0;margin:0;">${path.title}</h3>
+                                        </div>
+                                        <p class="text-zinc-400 text-sm leading-relaxed mb-5">${path.blurb}</p>
+                                        <ol class="flex flex-col gap-1 mt-auto" style="list-style:none;padding:0;margin:0;">
+                                            ${pathSteps(path, i).map((slug, n) => `
+                                                <li style="margin:0;"><a href="${link(slug)}" class="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-white/[0.04] transition-colors group">
+                                                    <span class="w-5 text-xs font-mono text-zinc-500">${n + 1}</span>
+                                                    <span class="text-sm text-zinc-200 group-hover:text-white">${titles[slug] || slug}</span>
+                                                    <span class="flex-1"></span>
+                                                    <i class="ph ph-caret-right text-zinc-600 group-hover:text-zinc-400"></i>
+                                                </a></li>
+                                            `).join('')}
+                                        </ol>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </section>
+
+                        <section class="mb-12">
+                            <h2 class="text-xl font-bold mb-1" style="border:none;padding:0;">Join the community</h2>
+                            <p class="text-zinc-400 text-sm mb-5">Stuck, curious or proud of something you made? Come and say hello.</p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                                ${DOC_COMMUNITY.map(c => `
+                                    <a href="${c.href}" target="_blank" rel="noopener noreferrer" class="flex flex-col gap-2 p-4 bg-surface-card border border-zinc-800 rounded-xl hover:border-zinc-600 transition-colors group">
+                                        <i class="ph ${c.icon} text-2xl text-zinc-400 ${c.hover} transition-colors"></i>
+                                        <span class="text-sm font-semibold text-zinc-100">${c.title}</span>
+                                        <span class="text-xs text-zinc-500 leading-relaxed">${c.blurb}</span>
+                                    </a>
+                                `).join('')}
+                            </div>
+                        </section>
+
+                        <section>
+                            <h2 class="text-xl font-bold mb-1" style="border:none;padding:0;">Browse everything</h2>
+                            <p class="text-zinc-400 text-sm mb-6">Every page, by topic. The sidebar has the same list on every page.</p>
+                            <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-10">
+                                ${groups.map(group => `
+                                    <div class="mb-8">
+                                        <h3 class="text-sm font-bold uppercase tracking-wider text-accent/80 mb-4" style="border:none;padding:0;">${group.group}</h3>
+                                        ${group.categories.map(cat => `
+                                            <div class="mb-5">
+                                                <h4 class="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2">${cat.category}</h4>
+                                                <div class="flex flex-wrap gap-x-4 gap-y-1">
+                                                    ${cat.pages.map(p => `<a href="${link(p.slug)}" class="text-sm text-zinc-300 hover:text-accent transition-colors">${p.title}</a>`).join('')}
+                                                </div>
+                                            </div>
                                         `).join('')}
                                     </div>
-                                </div>
-                            `).join('')}
-                        </div>
-                    `).join('')}
+                                `).join('')}
+                            </div>
+                        </section>
+                    </div>
                 `;
             }
 
