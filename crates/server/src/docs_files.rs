@@ -1,5 +1,5 @@
 use axum::{extract::Path, http::StatusCode, routing::get, Json, Router};
-use pulldown_cmark::{html, Options, Parser};
+use pulldown_cmark::{html, Event, Options, Parser, Tag};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -128,6 +128,7 @@ async fn get_page(
     if !safe_version(&version) || !safe_slug(&slug) {
         return Err(StatusCode::BAD_REQUEST);
     }
+    let slug = page_slug(&slug).to_string();
     let md_path = docs_dir().join(&version).join(format!("{slug}.md"));
     let content = tokio::fs::read_to_string(&md_path)
         .await
@@ -144,11 +145,7 @@ async fn get_page(
     let body = if params.format.as_deref() == Some("md") {
         content
     } else {
-        let options = Options::all();
-        let parser = Parser::new_ext(&content, options);
-        let mut html_output = String::new();
-        html::push_html(&mut html_output, parser);
-        optimize_doc_images(&html_output)
+        render_doc_html(&content, Options::all())
     };
 
     Ok(Json(DocPage {
@@ -159,6 +156,55 @@ async fn get_page(
         category,
         content: body,
     }))
+}
+
+/// The page a slug names, with a trailing `.md` dropped. The engine's docs link
+/// to each other as files (`[Testing](testing.md)`) so the links work on GitHub
+/// and in the editor's docs viewer; a URL copied from before the link rewrite
+/// below still ends in `.md`, and without this it would ask for `testing.md.md`.
+pub(crate) fn page_slug(slug: &str) -> &str {
+    slug.strip_suffix(".md").unwrap_or(slug)
+}
+
+/// Docs markdown to HTML, with relative `.md` links pointing at the page URL
+/// instead of the file (`testing.md#setup` becomes `testing#setup`). A page's
+/// URL has no extension, so the browser resolves `testing` beside it exactly
+/// as it resolved `testing.md`, and every link lands on the canonical URL.
+pub(crate) fn render_doc_html(md: &str, options: Options) -> String {
+    let parser = Parser::new_ext(md, options).map(|event| match event {
+        Event::Start(Tag::Link {
+            link_type,
+            dest_url,
+            title,
+            id,
+        }) => Event::Start(Tag::Link {
+            link_type,
+            dest_url: doc_link_target(&dest_url).into(),
+            title,
+            id,
+        }),
+        other => other,
+    });
+    let mut out = String::new();
+    html::push_html(&mut out, parser);
+    optimize_doc_images(&out)
+}
+
+/// A link target with the `.md` taken off when it is a relative link to
+/// another doc page. Absolute URLs (a GitHub link to a `.md` file is meant to
+/// open on GitHub) and bare anchors pass through unchanged.
+fn doc_link_target(dest: &str) -> String {
+    if dest.contains("://") || dest.starts_with("mailto:") || dest.starts_with('#') {
+        return dest.to_string();
+    }
+    let (path, anchor) = match dest.find('#') {
+        Some(i) => dest.split_at(i),
+        None => (dest, ""),
+    };
+    match path.strip_suffix(".md") {
+        Some(page) if !page.is_empty() => format!("{page}{anchor}"),
+        _ => dest.to_string(),
+    }
 }
 
 /// Rewrite `<img src="/assets/previews/NAME.png">` (produced from the docs
@@ -281,4 +327,33 @@ async fn find_location(version: &str, slug: &str) -> Option<(String, String)> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relative_md_links_point_at_the_page() {
+        let html = render_doc_html(
+            "[a](code-style.md) [b](../marketplace/publishing.md#fees) [c](#local)",
+            Options::all(),
+        );
+        assert!(html.contains("href=\"code-style\""), "{html}");
+        assert!(html.contains("href=\"../marketplace/publishing#fees\""), "{html}");
+        assert!(html.contains("href=\"#local\""), "{html}");
+    }
+
+    #[test]
+    fn absolute_md_links_are_left_alone() {
+        let url = "https://github.com/renzora/engine/blob/main/docs/r1-alpha8/contributing/code-style.md";
+        assert_eq!(doc_link_target(url), url);
+        assert_eq!(doc_link_target(".md"), ".md");
+    }
+
+    #[test]
+    fn a_slug_ending_in_md_names_the_page() {
+        assert_eq!(page_slug("contributing/code-style.md"), "contributing/code-style");
+        assert_eq!(page_slug("contributing/code-style"), "contributing/code-style");
+    }
 }

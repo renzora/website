@@ -139,7 +139,13 @@ pub fn DocArticle() -> impl IntoView {
                 }
 
                 const version = parts[1];
-                const pagePath = parts.slice(2).join('/');
+                // An old link to the doc file (`testing.md`) is the same page as
+                // `testing`; show the canonical URL so a copied link is clean too.
+                let pagePath = parts.slice(2).join('/');
+                if (pagePath.endsWith('.md')) {
+                    pagePath = pagePath.slice(0, -3);
+                    history.replaceState(null, '', `/docs/${version}/${pagePath}` + window.location.hash);
+                }
 
                 // Version home: /docs/<version>
                 if (!pagePath) {

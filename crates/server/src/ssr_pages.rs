@@ -29,7 +29,7 @@ pub async fn doc_article(db_unused: PgPool, full_slug: String, req: Request<Body
     let _ = db_unused; // docs are file-based; keep the uniform handler shape
     let full = full_slug.trim_matches('/');
     let (version, slug) = match full.split_once('/') {
-        Some((v, s)) => (v.to_string(), s.to_string()),
+        Some((v, s)) => (v.to_string(), crate::docs_files::page_slug(s).to_string()),
         None => (full.to_string(), String::new()),
     };
     let valid = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '/' | '.')) && !s.contains("..");
@@ -45,13 +45,10 @@ pub async fn doc_article(db_unused: PgPool, full_slug: String, req: Request<Body
             let mut opts = pulldown_cmark::Options::empty();
             opts.insert(pulldown_cmark::Options::ENABLE_TABLES);
             opts.insert(pulldown_cmark::Options::ENABLE_STRIKETHROUGH);
-            let parser = pulldown_cmark::Parser::new_ext(&md, opts);
-            let mut html = String::new();
-            pulldown_cmark::html::push_html(&mut html, parser);
             dto.found = true;
             dto.is_page = true;
             dto.title = title;
-            dto.content_html = crate::docs_files::optimize_doc_images(&html);
+            dto.content_html = crate::docs_files::render_doc_html(&md, opts);
         }
     }
     render_with(dto, req).await
