@@ -480,8 +480,8 @@ pub fn DocArticle() -> impl IntoView {
             .doc-body hr { border: none; border-top: 1px solid #27272a; margin: 2rem 0; }
             .doc-body table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; font-size: 0.8125rem; }
             .doc-body th { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 2px solid #27272a; color: #d4d4d8; font-weight: 600; }
-            .doc-body td { padding: 0.5rem 0.75rem; border-bottom: 1px solid #1e1e22; color: #a1a1aa; }
-            .doc-body tr:hover td { background: rgba(255,255,255,0.02); }
+            .doc-body td { padding: 0.5rem 0.75rem; border-bottom: 1px solid #1e1e22; color: #a1a1aa; background: #111114; }
+            .doc-body tr:hover td { background: #16161a; }
             .doc-body img { max-width: 100%; border-radius: 8px; margin: 1rem 0; border: 1px solid #27272a; }
             .doc-body h1:first-child { margin-top: 0; }
 

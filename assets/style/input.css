@@ -87,7 +87,9 @@ html, body, * {
 .doc-body table { width: 100%; border-collapse: collapse; margin-bottom: 1.25rem; font-size: 0.8125rem; display: block; overflow-x: auto; }
 .doc-body th, .doc-body td { border: 1px solid #27272a; padding: 0.5rem 0.75rem; text-align: left; }
 .doc-body th { background: #18181b; color: #fafafa; font-weight: 600; }
-.doc-body td { color: #a1a1aa; }
+/* Solid, not transparent: the page behind a doc is a coloured gradient, and
+   unfilled cells let it through while the header row stayed dark. */
+.doc-body td { color: #a1a1aa; background: #111114; }
 .doc-body hr { border: 0; border-top: 1px solid #27272a; margin: 2rem 0; }
 .doc-body h4 { font-size: 1rem; font-weight: 600; margin-top: 1.25rem; margin-bottom: 0.5rem; }
 .doc-body ul.contains-task-list { list-style: none; padding-left: 0.25rem; }
