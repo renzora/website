@@ -32,7 +32,7 @@ pub fn DownloadPage() -> impl IntoView {
                     <a href="#install" class="dl-hero-cta group relative inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-purple-600 text-white hover:bg-purple-500 transition-all hover:shadow-[0_0_30px_rgba(99,102,241,0.3)] hover:scale-[1.02]">
                         <i class="ph ph-terminal-window text-lg"></i>"Build from source"
                     </a>
-                    <a href="#downloads" class="dl-hero-cta inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-white/5 text-zinc-50 border border-zinc-700/50 hover:border-zinc-500 hover:bg-white/10 transition-all backdrop-blur-sm">
+                    <a href="#download" class="dl-hero-cta inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-white/5 text-zinc-50 border border-zinc-700/50 hover:border-zinc-500 hover:bg-white/10 transition-all backdrop-blur-sm">
                         <i class="ph ph-download-simple text-lg"></i>"Download Engine"
                     </a>
                     <a href="https://github.com/renzora/engine" target="_blank" rel="noopener noreferrer" class="dl-hero-cta inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-white/5 text-zinc-50 border border-zinc-700/50 hover:border-zinc-500 hover:bg-white/10 transition-all backdrop-blur-sm">
@@ -116,8 +116,9 @@ pub fn DownloadPage() -> impl IntoView {
                     </div>
                 </div>
 
-                // Prebuilt downloads
-                <div id="downloads" class="flex flex-wrap items-center justify-between gap-3 mb-3">
+                // Prebuilt downloads. `/#download` is the address the docs and
+                // the `/download` redirect point at.
+                <div id="download" class="flex flex-wrap items-center justify-between gap-3 mb-3">
                     <h3 class="text-lg font-semibold flex items-center gap-2">
                         <div class="w-7 h-7 rounded-lg bg-accent/10 flex items-center justify-center">
                             <i class="ph ph-download-simple text-sm text-accent"></i>

@@ -152,7 +152,7 @@ pub fn DocArticle() -> impl IntoView {
                                 and written in Rust. You download one app and get everything: the editor you build your game in, and the runtime your game ships with.
                             </p>
                             <div class="flex flex-wrap gap-3">
-                                <a href="/download" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-accent text-white hover:bg-accent-hover transition-colors"><i class="ph ph-download-simple"></i>Download Renzora</a>
+                                <a href="/#download" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-accent text-white hover:bg-accent-hover transition-colors"><i class="ph ph-download-simple"></i>Download Renzora</a>
                                 ${titles['getting-started/welcome'] ? `<a href="${link('getting-started/welcome')}" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-white/5 text-zinc-100 border border-zinc-700/60 hover:border-zinc-500 transition-colors">Start reading<i class="ph ph-arrow-right"></i></a>` : ''}
                             </div>
                         </section>

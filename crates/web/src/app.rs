@@ -1,7 +1,7 @@
 use leptos::prelude::*;
 use leptos_meta::*;
 use leptos_router::{
-    components::{Route, Router, Routes},
+    components::{Redirect, Route, Router, Routes},
     path,
 };
 
@@ -54,6 +54,9 @@ pub fn App() -> impl IntoView {
                 <Routes fallback=|| view! { <p class="text-center text-zinc-500 py-20">"Page not found."</p> }>
                     // The download page is the site root.
                     <Route path=path!("/") view=DownloadPage />
+                    // The server redirects a page load of `/download`; this
+                    // covers a link followed inside the app (an old docs page).
+                    <Route path=path!("/download") view=|| view! { <Redirect path="/#download" /> } />
                     <Route path=path!("/game") view=GamePage />
                     <Route path=path!("/login") view=LoginPage />
                     <Route path=path!("/register") view=RegisterPage />

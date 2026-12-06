@@ -208,6 +208,10 @@ async fn main() {
         .nest("/api", api_router(state).merge(Router::new().nest("/docs", docs_files::router())))
         // Frontend pages — explicit SSR routes. `/` is the engine download page.
         .route("/", get(ssr.clone()))
+        // There is no download page of its own: the downloads are a section of
+        // `/`. Old docs (r1-alpha5 to 7, frozen) and links elsewhere still say
+        // `/download`, so send them there.
+        .route("/download", get(|| async { axum::response::Redirect::permanent("/#download") }))
         .route("/game", get(ssr.clone()))
         .route("/login", get(ssr.clone()))
         .route("/register", get(ssr.clone()))
