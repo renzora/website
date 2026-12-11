@@ -61,6 +61,7 @@ Every kind but `Polygon` is sized by `size`, in world units. The kind's own sett
 | `arc_inner` | `Arc` | How far it is hollowed out, as a share of the radius: 0 is a pie slice. A band stops just short of a whole turn; a whole ring is an `Ellipse` with only a stroke |
 | `angle` | `RegularPolygon`, `Star` | Turns the outline inside its size: 30 lays a hexagon flat |
 | `corner_radius` | all but `Ellipse`, `Arc` and `Polygon` | Rounds every corner |
+| `corners` | `Rectangle` | `Some(Vec4)` rounds each corner its own way, top left, top right, bottom right, bottom left, in place of `corner_radius`: a card rounded only along its top, a tab |
 | `points`, `curves` | `Polygon` | The outline, and how it bends at each point |
 
 `Shape2d::rect(size)` and `Shape2d::polygon(points)` build the two commonest shapes, and `Shape2d::default()` is a 100 by 100 white square.
@@ -84,10 +85,10 @@ fn spawn_banner(ctx: &mut ScriptCtx, position: Vec3) {
 | `renzora::ui::shape::ShapeGradient` | struct | The fill's gradient: `kind`, `angle` (degrees, counter-clockwise from pointing right), and either `end_color` (from the fill colour to it) or `stops` |
 | `renzora::ui::shape::GradientKind` | enum | `None`, `Linear`, `Radial`, `Conic` |
 | `renzora::ui::shape::GradientStop` | struct | One colour of a gradient and its `position`, 0 to 1 |
-| `renzora::ui::shape::ShapeStroke` | struct | An outline of `width`, `Inside`, `Center` or `Outside` the edge, in a colour or its own `gradient` |
+| `renzora::ui::shape::ShapeStroke` | struct | An outline of `width`, `Inside`, `Center` or `Outside` the edge, in a colour or its own `gradient`. A `gap` above 0 breaks it into dashes `dash` long; `round_dashes` rounds their ends, and with a `dash` of 0 makes dots |
 | `renzora::ui::shape::StrokeAlign` | enum | Which side of the edge a stroke sits on |
 | `renzora::ui::shape::ShapeGlow` | struct | A soft light round the shape: `size`, `color` |
-| `renzora::ui::shape::ShapeShadow` | struct | A drop shadow: `offset`, `blur`, `color`. `Shape2d::shadow` is the first; `more_shadows` adds more, up to `MAX_SHADOWS` in all |
+| `renzora::ui::shape::ShapeShadow` | struct | A drop shadow: `offset`, `blur`, `color`, and `inset` to cast it inside the shape instead (a well, a pressed button). `Shape2d::shadow` is the first; `more_shadows` adds more, up to `MAX_SHADOWS` in all |
 | `renzora::ui::shape::MAX_GRADIENT_STOPS` | constant | The most stops a gradient draws, 8 |
 | `renzora::ui::shape::MAX_SHADOWS` | constant | The most shadows a shape draws, 4 |
 
@@ -132,6 +133,11 @@ fn glowing_button() -> Shape2d {
 | `renzora::ui::shape::ShapeTexturePremultiplied` | component | The `ShapeTexture`'s colours are premultiplied by its alpha, as a camera drawing over a clear picture leaves them, so soft edges are not darkened. In the 3D scene (`ShapeIn3d`) the shape is blended premultiplied, which keeps additive light drawn into the picture (sparks, glows) that has colour but no coverage. Insert it with the texture. Not saved |
 | `renzora::ui::shape::ShapeClip` | component | A world-space rectangle the shape is cut to, edges smoothed (in the shape's own frame when it has `ShapeIn3d`). Not saved |
 | `renzora::ui::shape::ShapeClipRadius` | component | Rounds a `ShapeClip`'s corners by this radius, in the clip's units. Game UI sets it on whatever a rounded box clips, so a picture in a rounded card follows the card's corners. Not saved |
+| `renzora::ui::shape::ShapeClipOutline` | component | A mask: an outline, in the `ShapeClip`'s units and frame, the shape is cut to the inside of as well (up to 256 points). Game UI sets it on whatever a shaped box (hexagon, star, polygon) clips. Not saved |
+| `renzora::ui::shape::ShapeFilter` | component | A colour filter over everything the shape draws: `saturation` (0 grey, 1 unchanged) and `brightness` (a multiplier). `then` stacks two, `apply` filters a linear colour the same way the shader does. Game UI sets it from a box's `filter`. Not saved |
+| `renzora::ui::shape::ShapeBackdrop` | component | Frosted glass: the shape's fill is laid over `image`, a copy of what is behind, blurred by `blur` camera pixels (0 is sharp) and coloured by `filter`. The shape's `blend` mixes it with that picture. 2D shapes only. Game UI sets it from a box's `backdrop_filter`, and from a `mix_blend_mode` ending in `game`. Not saved |
+| `renzora::ui::shape::BackdropCapture` | component | On a 2D camera: before it draws, keep a copy of what the `source` camera drew this frame in `image`, full size with blurred mips below it (made and sized by the shape renderer). The source must draw first, as a camera ordered after it on the same target does. Not saved |
+| `renzora::ui::shape::ShapeBlend` | enum | How a shape mixes with what is under it (`Shape2d::blend`): `Normal`, `Add`, `Multiply`, `Screen`, `Darken`, `Lighten`, `Overlay`, `Difference`. The GPU blends it into what is already drawn; `Overlay` and `Difference` need a `ShapeBackdrop` and draw normally without one, and with one every mode mixes with the backdrop instead. A shape in 3D draws normally. `parse` takes CSS names |
 | `renzora::ui::shape::ShapeIn3d` | component | Draw the shape in the 3D scene, with the same material and shader. `sort_point` (in the shape's own frame) is where its distance from the camera is measured, and `sort_bias` is added to it, larger drawing on top: shapes lying in one plane give the same point and stack by bias. `lit` shades it by the scene's lights as a matte card. Drawn only in a build with 3D rendering. Not saved |
 | `renzora::ui::shape::centre_mesh_on` | function | Make a point the centre of a mesh's bounds without changing what it draws (two unused vertices), which is where a 3D camera sorts a blended mesh from. How the glyph meshes on a sign sort from the sign's centre like its shapes |
 | `renzora::ui::shape::ShapeTextureRegion` | component | The part of the texture each repeat shows (`uv_start` to `uv_end`, 0 to 1; a start past the end flips that axis), and an optional `ShapeSlice`. How a sprite-sheet frame or a cropped image is drawn. Not saved |

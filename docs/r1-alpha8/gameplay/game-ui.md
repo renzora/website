@@ -43,7 +43,7 @@ The tags you will use most:
 |---|---|
 | `<node>` | A box. Your main building block for layout and backgrounds. |
 | `<text>` | Words on screen. |
-| `<image src="...">` | A picture from your project. |
+| `<image src="...">` | A picture from your project. It sits inside the box's border and padding, fitted without stretching and centred; `image_mode="stretch"` fills the space instead. |
 | `<button>` | Something the player can click. |
 | `<input>` | A text field the player can type into. |
 | `<icon name="...">` | A small icon. |
@@ -54,7 +54,7 @@ Give a tag a `name="..."` and the box gets that name, which is how a script find
 
 Text takes the usual HTML character references: `Click &amp; drag`, `&lt;`, `&gt;`, `&quot;`, `&nbsp;`, or a number such as `&#9829;`. A plain `&` works too.
 
-`padding`, `margin`, `border` and `border_radius` take one, two or four values, as in CSS: `padding="4px 12px"` is 4px top and bottom and 12px left and right, and four values go `top right bottom left`.
+`padding`, `margin`, `border` and `border_radius` take one, two or four values, as in CSS: `padding="4px 12px"` is 4px top and bottom and 12px left and right, and four values go `top right bottom left`. For `border_radius` the four are corners, `top-left top-right bottom-right bottom-left`, so `border_radius="12px 12px 0px 0px"` rounds only the top of a card; its children are clipped to the same corners.
 
 ### Hover and press styles
 
@@ -110,15 +110,21 @@ A few attributes work on any box, shaped or not:
 |---|---|---|
 | `gradient` | `"linear 135deg #7C3AED #EC4899"` / `"radial #FFF #000"` | A gradient fill. Angles follow CSS: 0deg points up, 90deg right. |
 | `border_gradient` | `"linear 90deg #F5D27A #8B5A1C"` | A gradient frame, as wide as `border`. |
+| `border_style` | `"dashed"` | `dashed` or `dotted` breaks the border into dashes or round dots, sized from its width, on plain and shaped boxes alike. `border_dash="12px 6px"` gives the dash and the gap yourself. Every sharp corner gets a dash centred on it and each edge a whole number of them, as in CSS; a rounded or curved outline is dashed evenly all the way round. Needs one width and colour on every side. |
 | `glow` | `"18px #8B5CF6"` | A soft coloured light around the box. |
-| `shadow` | `"0px 6px 16px #00000088"` | A drop shadow: x, y, blur, then colour. |
+| `shadow` | `"0px 6px 16px #00000088"` | A drop shadow: x, y, blur, then colour. Several are separated by commas, and one starting `inset` (`"inset 0px 3px 10px #000000AA"`) is cast inside the box instead, for a well, a slot or a pressed button. Four shadows at most in all. |
 | `rotate` | `"45deg"` | Turns the box and everything in it. |
 | `scale` | `"1.2"` | Grows or shrinks the box and everything in it. |
 | `text_shadow` | `"(2,3) #000000AA"` | A shadow behind a `<text>`. |
+| `text_outline` | `"2px #1A0B2E"` | A stroke round every letter, behind the text and in front of its shadow. Clean up to about 4px. |
+| `text_gradient` | `"linear 180deg #FFF1C2 #E9B949 55% #8A5A12"` | Fills the letters with a gradient laid across the whole block of text, in place of `font_color`: written like `gradient`, so `180deg` runs top to bottom. On a world sign in mesh mode each letter takes the colour at its centre. |
 | `font` | `"Rajdhani"` / `"fonts/Rajdhani-Bold.ttf"` | A `<text>` in its own typeface: a family name, picked by `font_weight` from the fonts your project has, or one `.ttf` / `.otf` file. Without it, text uses the project's Game UI Font. |
 | `opacity` | `"0.6"` / `"60%"` | Fades the box and everything inside it. |
+| `filter` | `"grayscale(1) brightness(0.6)"` | A colour filter over the box and everything inside it (pictures, frames, glows and text): `grayscale`, `saturate` and `brightness`, each a number or a percentage, in any order. A filter inside a filtered box adds to its parent's. The way to show a locked card or a spent ability. |
+| `backdrop_filter` | `"blur(16px) saturate(1.4) brightness(0.9)"` | Frosted glass: the box's fill is laid over a blurred picture of the game behind the canvas, coloured by the same functions as `filter`. A translucent `background` such as `#FFFFFF14` tints the glass. It blurs what the camera drew, not other UI in the same canvas, so it suits a HUD or pause menu over gameplay; on a world sign the glass is a plain fill. |
+| `mix_blend_mode` | `"multiply"`, `"overlay game"` | How the box's fill, picture and border mix with what is under them: `normal`, `add`, `multiply`, `screen`, `darken`, `lighten`, `overlay` or `difference`. Plain, it blends with the UI drawn under it in the same canvas; over the game it can only add light, so `multiply` over a bare patch of the canvas does nothing and `overlay` and `difference` draw normally. Add `game` and it mixes with the game picture under it instead, every mode included, and like `backdrop_filter` it then covers UI under it in the same canvas. The box's children and text are drawn normally. |
 | `outline` | `"2px 3px #FFFFFF"` | A line drawn outside the box: width, gap, colour. |
-| `overflow` | `"clip clip"` | Cut off children that spill out (x, then y). Clipped both ways, a box with rounded corners cuts its children to those corners too, so a picture filling a card follows the card's shape. |
+| `overflow` | `"clip clip"` | Cut off children that spill out (x, then y). Clipped both ways, a box with rounded corners cuts its children to those corners too, and a box with a `shape` masks them to that shape: a portrait and its overlays inside a `shape="hexagon"` frame show only inside the hexagon. |
 | `zindex` | `"5"` | Draw above siblings with a lower number. |
 
 An `<image>` with a `shape` is cropped to it, which is how you make a hexagon avatar:
@@ -206,6 +212,23 @@ After the name, in any order:
 `<camera_view camera="lobby_cam" width="420px" height="640px" />` shows what a scene camera sees, live, inside the UI: a character standing beside the lobby menu, or a weapon turning on a stand. The camera is found by its name and draws into the box instead of the screen, at the box's own resolution.
 
 The background is clear, so the model stands over whatever the UI draws behind it. Write `transparent="false"` to keep the camera's own background. The camera keeps drawing beside the game's own camera, in the editor as well as the game, and is never used as the game's view; it does not need to be the default camera. Inside a box with rounded corners and `overflow="clip clip"`, the view is cut to those corners. The camera still draws everything it can see, so put the model on a small stage away from the rest of the level, or give the camera and the model their own render layer.
+
+### Video
+
+`<video src="videos/menu_loop.mp4" width="640px" height="360px" />` plays a video file in a box. It fits the box like an `<image>`, letterboxed inside its border and padding: rounded corners, `overflow="clip clip"` on a parent and blend modes all apply. The path is relative to the project.
+
+| Attribute | Default | What it does |
+|---|---|---|
+| `src` | | The video file |
+| `loop` | `true` | Start again at the end. `loop="false"` stops on the last frame |
+| `autoplay` | `true` | `autoplay="false"` shows the first frame and waits |
+| `paused` | `false` | The same as `autoplay="false"` |
+| `speed` | `1` | Playback speed |
+| `bus` | `Master` | The mixer bus its sound plays on. `bus=""` plays no sound |
+| `volume` | `1` | How loud its sound is |
+| `muted` | `false` | Silence its sound |
+
+Video plays on Windows for now, MP4 (H.264) always and other formats where Windows has their decoders. On other platforms the box stays empty, and the Console says why. Its sound plays on a mixer bus in step with the picture. A script or plugin controls a playing video through its `VideoPlayer` component; see the [Video API](/docs/r1-alpha8/api/video).
 
 The Inspector shows these attributes under **Typography** (on text) and **Effects** (on every element).
 
