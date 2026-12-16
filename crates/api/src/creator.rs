@@ -65,6 +65,7 @@ async fn stats(
                 rating_avg,
                 rating_count: a.rating_count,
                 tags: a.tags,
+                featured: a.featured,
             }
         })
         .collect();

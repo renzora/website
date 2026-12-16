@@ -314,6 +314,13 @@ pub fn UploadPage() -> impl IntoView {
                     opt.textContent = cat.name;
                     sel.appendChild(opt);
                 });
+                // `/games` links here with `?category=games`, so a developer
+                // publishing a game starts with the category already chosen.
+                const pre = new URLSearchParams(window.location.search).get('category');
+                if (pre && cats.some(c => c.slug === pre)) {
+                    sel.value = pre;
+                    applyCategoryFields();
+                }
             } catch (e) {
                 sel.innerHTML = '<option value="">Failed to load categories</option>';
             }

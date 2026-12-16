@@ -9,6 +9,7 @@ pub mod donate;
 pub mod download;
 pub mod embed;
 pub mod game;
+pub mod games;
 pub mod gifts;
 pub mod library;
 pub mod login;

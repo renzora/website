@@ -330,7 +330,7 @@ pub fn MarketplacePage() -> impl IntoView {
                 'textures': '#4d7c0f', 'hdris': '#0369a1', '3d-models': '#c2410c', 'animations': '#be185d',
                 '2d-art': '#9d174d', 'particles': '#b45309', 'sfx': '#be123c', 'music': '#9f1239',
                 'scripts': '#15803d', 'script': '#15803d', 'blueprints': '#1d4ed8', 'projects': '#0f766e',
-                'themes': '#6d28d9', 'fonts': '#854d0e', 'prefabs': '#c2410c', 'starter-templates': '#0f766e',
+                'themes': '#6d28d9', 'fonts': '#854d0e', 'prefabs': '#c2410c', 'starter-templates': '#0f766e', 'games': '#a21caf',
             };
             const catColor = slug => CAT_COLORS[slug] || '#6d28d9';
             const catName = slug => (catInfo[slug] && catInfo[slug].name) || slug;

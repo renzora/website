@@ -624,6 +624,7 @@ pub fn AdminPage() -> impl IntoView {
                     + '<td class="px-4 py-3 text-zinc-500">' + num(a.downloads) + '</td>'
                     + '<td class="px-4 py-3">' + (a.published ? '<span class="text-xs text-emerald-400">Published</span>' : '<span class="text-xs text-amber-400">Draft</span>') + '</td>'
                     + '<td class="px-4 py-3 text-right whitespace-nowrap">'
+                    + '<button onclick="toggleFeatured(\'' + a.id + '\')" title="Feature on the games page" class="text-xs mr-3 ' + (a.featured ? 'text-amber-400 hover:text-amber-300' : 'text-zinc-400 hover:text-white') + '"><i class="ph ' + (a.featured ? 'ph-star-fill' : 'ph-star') + '"></i> ' + (a.featured ? 'Featured' : 'Feature') + '</button>'
                     + '<button onclick="togglePublish(\'' + a.id + '\')" class="text-xs text-zinc-400 hover:text-white mr-3">' + (a.published ? 'Unpublish' : 'Publish') + '</button>'
                     + '<button onclick="deleteAsset(\'' + a.id + '\')" class="text-xs text-red-400/70 hover:text-red-400">Delete</button>'
                     + '</td></tr>');
@@ -635,6 +636,13 @@ pub fn AdminPage() -> impl IntoView {
         async function togglePublish(id) {
             try { await api('/assets/' + id + '/publish', { method: 'PUT', headers: H() }); flash('ok', 'Asset updated.'); loadAssets(A.assetPage); }
             catch (e) { flash('err', e.message); }
+        }
+        async function toggleFeatured(id) {
+            try {
+                const r = await api('/assets/' + id + '/featured', { method: 'PUT', headers: H() });
+                flash('ok', r && r.featured ? 'Featured on the games page.' : 'No longer featured.');
+                loadAssets(A.assetPage);
+            } catch (e) { flash('err', e.message); }
         }
         // The marketplace's categories, fetched once for the Category column.
         async function assetCategories() {

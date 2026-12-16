@@ -17,6 +17,7 @@ use crate::pages::{
     donate::DonatePage,
     download::DownloadPage,
     game::GamePage,
+    games::GamesPage,
     gifts::GiftsPage,
     library::LibraryPage,
     login::{LoginPage, RegisterPage},
@@ -58,6 +59,7 @@ pub fn App() -> impl IntoView {
                     // covers a link followed inside the app (an old docs page).
                     <Route path=path!("/download") view=|| view! { <Redirect path="/#download" /> } />
                     <Route path=path!("/game") view=GamePage />
+                    <Route path=path!("/games") view=GamesPage />
                     <Route path=path!("/login") view=LoginPage />
                     <Route path=path!("/register") view=RegisterPage />
                     <Route path=path!("/docs") view=DocsPage />

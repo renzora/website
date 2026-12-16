@@ -78,6 +78,9 @@ pub struct AssetSummary {
     pub rating_avg: f64,
     pub rating_count: i32,
     pub tags: Vec<String>,
+    /// Picked by an admin for the `/games` hero and Featured shelf.
+    #[serde(default)]
+    pub featured: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

@@ -213,6 +213,7 @@ async fn main() {
         // `/download`, so send them there.
         .route("/download", get(|| async { axum::response::Redirect::permanent("/#download") }))
         .route("/game", get(ssr.clone()))
+        .route("/games", get(ssr.clone()))
         .route("/login", get(ssr.clone()))
         .route("/register", get(ssr.clone()))
         .route("/docs", get(ssr.clone()))
@@ -395,6 +396,7 @@ async fn sitemap_xml(db: &sqlx::PgPool, site_url: &str) -> Response {
     let statics: &[(&str, &str, &str)] = &[
         ("/", "weekly", "1.0"),
         ("/marketplace", "daily", "0.9"),
+        ("/games", "daily", "0.9"),
         ("/docs", "weekly", "0.8"),
         ("/developers", "monthly", "0.5"),
         ("/donate", "monthly", "0.4"),

@@ -34,6 +34,9 @@ pub struct Asset {
     pub credit_url: String,
     pub multi_file: bool,
     pub legacy_file_url: Option<String>,
+    /// Picked by an admin for the `/games` hero and Featured shelf.
+    #[sqlx(default)]
+    pub featured: bool,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
 }
@@ -56,6 +59,10 @@ pub struct AssetWithCreator {
     pub rating_sum: i64,
     pub rating_count: i32,
     pub tags: Vec<String>,
+    /// Curated by an admin for the `/games` hero and Featured shelf. Defaulted
+    /// so the queries that do not select it still map.
+    #[sqlx(default)]
+    pub featured: bool,
 }
 
 impl Asset {
@@ -211,6 +218,10 @@ impl Asset {
             // If a single category ever reaches tens of thousands of rows this
             // wants `TABLESAMPLE` or a `random() < k` prefilter instead.
             "random" => "RANDOM()",
+            // Admin picks first, newest pick leading, then the rest by
+            // downloads. What the `/games` storefront asks for, so one request
+            // fills both its hero and its shelves.
+            "featured" => "a.featured DESC, a.featured_at DESC NULLS LAST, a.downloads DESC",
             _ => "a.created_at DESC",
         };
 
@@ -229,7 +240,8 @@ impl Asset {
                    CASE WHEN $10::int IS NULL THEN a.version
                         ELSE COALESCE(rel.version, a.version) END AS version,
                    a.downloads, a.views, u.username AS creator_name,
-                   u.avatar_url AS creator_avatar_url, a.rating_sum, a.rating_count, a.tags
+                   u.avatar_url AS creator_avatar_url, a.rating_sum, a.rating_count, a.tags,
+                   a.featured
             FROM assets a
             JOIN users u ON u.id = a.creator_id
             -- The one release this engine resolves, if any. A lateral rather

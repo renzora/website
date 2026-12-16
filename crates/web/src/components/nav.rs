@@ -17,6 +17,9 @@ pub fn Nav() -> impl IntoView {
             <a href="/marketplace" class="side-link nav-link" data-path="/marketplace">
                 <i class="ph ph-storefront text-lg"></i>"Marketplace"
             </a>
+            <a href="/games" class="side-link nav-link" data-path="/games">
+                <i class="ph ph-game-controller text-lg"></i>"Games"
+            </a>
             <a href="/docs" class="side-link nav-link" data-path="/docs">
                 <i class="ph ph-book-open text-lg"></i>"Docs"
             </a>
@@ -71,6 +74,7 @@ pub fn Nav() -> impl IntoView {
             <nav class="hidden lg:flex items-center gap-1 ml-2">
                 <a href="/" class="top-link nav-link" data-path="/"><i class="ph ph-download-simple text-base"></i>"Download Engine"</a>
                 <a href="/marketplace" class="top-link nav-link" data-path="/marketplace"><i class="ph ph-storefront text-base"></i>"Marketplace"</a>
+                <a href="/games" class="top-link nav-link" data-path="/games"><i class="ph ph-game-controller text-base"></i>"Games"</a>
                 <a href="/docs" class="top-link nav-link" data-path="/docs"><i class="ph ph-book-open text-base"></i>"Docs"</a>
                 <a href="/donate" class="top-link nav-link donate" data-path="/donate"><i class="ph ph-heart text-base"></i>"Donate"</a>
             </nav>
@@ -411,7 +415,7 @@ pub fn Nav() -> impl IntoView {
                     }
                 });
                 // Highlight parent for child pages
-                const parents = { '/developers': '/docs' };
+                const parents = { '/developers': '/docs', '/game': '/games' };
                 for (const [sub, parent] of Object.entries(parents)) {
                     if (path === sub || path.startsWith(sub + '/')) {
                         const parentLink = document.querySelector(`.nav-link[data-path="${parent}"]`);

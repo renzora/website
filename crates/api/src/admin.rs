@@ -36,6 +36,7 @@ pub fn router() -> Router<AppState> {
         .route("/categories/:id", delete(delete_category))
         .route("/assets", get(list_assets))
         .route("/assets/:id/publish", put(toggle_publish))
+        .route("/assets/:id/featured", put(toggle_featured))
         .route("/assets/:id/category", put(set_asset_category))
         .route("/assets/:id", delete(delete_asset))
         .route("/disputes", get(list_disputes))
@@ -346,7 +347,7 @@ async fn list_assets(
     let offset = (page - 1) * 50;
 
     let rows = sqlx::query(
-        "SELECT a.id, a.name, a.slug, a.category, a.price_credits, a.downloads, a.published, a.created_at, u.username as creator_name FROM assets a JOIN users u ON u.id = a.creator_id WHERE ($1::text IS NULL OR a.name ILIKE '%' || $1 || '%') AND ($2::bool IS NULL OR a.published = $2) ORDER BY a.created_at DESC LIMIT 50 OFFSET $3"
+        "SELECT a.id, a.name, a.slug, a.category, a.price_credits, a.downloads, a.published, a.featured, a.created_at, u.username as creator_name FROM assets a JOIN users u ON u.id = a.creator_id WHERE ($1::text IS NULL OR a.name ILIKE '%' || $1 || '%') AND ($2::bool IS NULL OR a.published = $2) ORDER BY a.created_at DESC LIMIT 50 OFFSET $3"
     ).bind(params.q.as_deref()).bind(params.published).bind(offset).fetch_all(&state.db).await?;
 
     let assets: Vec<serde_json::Value> = rows.iter().map(|r| serde_json::json!({
@@ -357,6 +358,7 @@ async fn list_assets(
         "price_credits": r.get::<i64, _>("price_credits"),
         "downloads": r.get::<i64, _>("downloads"),
         "published": r.get::<bool, _>("published"),
+        "featured": r.get::<bool, _>("featured"),
         "creator_name": r.get::<String, _>("creator_name"),
         "created_at": r.get::<time::OffsetDateTime, _>("created_at").to_string(),
     })).collect();
@@ -372,6 +374,29 @@ async fn toggle_publish(
     verify_admin(&state, auth.user_id).await?;
     sqlx::query("UPDATE assets SET published = NOT published, updated_at = NOW() WHERE id = $1").bind(id).execute(&state.db).await?;
     Ok(Json(serde_json::json!({"message": "Toggled"})))
+}
+
+/// `PUT /api/admin/assets/:id/featured` — pick a listing for, or drop it from,
+/// the `/games` hero and Featured shelf. Picking stamps `featured_at`, which
+/// orders the shelf newest pick first; dropping clears it.
+async fn toggle_featured(
+    State(state): State<AppState>,
+    Extension(auth): Extension<AuthUser>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    verify_admin(&state, auth.user_id).await?;
+    let featured: Option<bool> = sqlx::query_scalar(
+        "UPDATE assets SET featured = NOT featured, \
+                featured_at = CASE WHEN featured THEN NULL ELSE NOW() END \
+          WHERE id = $1 RETURNING featured",
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?;
+    match featured {
+        Some(featured) => Ok(Json(serde_json::json!({ "featured": featured }))),
+        None => Err(ApiError::NotFound),
+    }
 }
 
 #[derive(Deserialize)]

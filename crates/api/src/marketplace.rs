@@ -143,6 +143,7 @@ async fn list_assets(
                 rating_avg,
                 rating_count: a.rating_count,
                 tags: a.tags,
+                featured: a.featured,
             }
         })
         .collect();
@@ -1371,6 +1372,7 @@ async fn purchased_assets(
                 rating_avg,
                 rating_count: a.rating_count,
                 tags: a.tags,
+                featured: a.featured,
             }
         })
         .collect();
