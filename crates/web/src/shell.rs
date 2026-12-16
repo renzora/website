@@ -3,6 +3,7 @@ use leptos_meta::MetaTags;
 
 use crate::app::App;
 use crate::pages::embed::EmbedPreviewPage;
+use crate::pages::play::PlayPage;
 
 /// Site-wide structured data (JSON-LD). `{SITE}` is replaced with the runtime
 /// site URL. Describes Renzora as a SoftwareApplication (a Bevy editor / game
@@ -245,6 +246,34 @@ pub fn EmbedShell() -> impl IntoView {
             </head>
             <body class="text-zinc-50">
                 <EmbedPreviewPage />
+            </body>
+        </html>
+    }
+}
+
+/// Shell for the embeddable game player at `/play/:slug`: like `EmbedShell`,
+/// nothing but the page, because it is meant to sit inside someone else's.
+#[component]
+pub fn PlayShell() -> impl IntoView {
+    view! {
+        <!DOCTYPE html>
+        <html lang="en" class="dark">
+            <head>
+                <meta charset="utf-8" />
+                <meta name="viewport" content="width=device-width, initial-scale=1" />
+                <meta name="robots" content="noindex" />
+                <title>"Play — Renzora"</title>
+                <style inner_html=PHOSPHOR_CSS.as_str()></style>
+                <style inner_html=MAIN_CSS.as_str()></style>
+                <style>
+                    "html, body { margin: 0; padding: 0; height: 100%; background: #000; overflow: hidden; }
+                    * { box-sizing: border-box; }
+                    .spinner { width: 24px; height: 24px; border: 2px solid #27272a; border-top-color: #c026d3; border-radius: 50%; animation: spin .6s linear infinite; }
+                    @keyframes spin { to { transform: rotate(360deg); } }"
+                </style>
+            </head>
+            <body class="text-zinc-50">
+                <PlayPage />
             </body>
         </html>
     }

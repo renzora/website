@@ -318,8 +318,15 @@ async fn get_asset(
             };
     }
 
-    // Populate file list with preview/download URLs based on ownership
-    let asset_files = AssetFile::list_by_asset(&state.db, asset.id).await?;
+    detail.playable = crate::play::is_playable(&state, &asset).await?;
+
+    // Populate file list with preview/download URLs based on ownership. With
+    // the source hidden only the creator and buyers get it.
+    let asset_files = if source_visible_to(&asset, user_id) || owned == Some(true) {
+        AssetFile::list_by_asset(&state.db, asset.id).await?
+    } else {
+        Vec::new()
+    };
     if !asset_files.is_empty() {
         let is_owned = owned.unwrap_or(false);
         let is_free = asset.price_credits == 0;
@@ -614,6 +621,16 @@ async fn upload_asset(
     .await
     .map_err(claimed_id_conflict(marketplace_id))?;
 
+    // Games keep their files private unless the developer opts in; everything
+    // else stays browsable, as it always has been.
+    let show_source = meta.show_source.unwrap_or(meta.category != "games");
+    if !show_source {
+        sqlx::query("UPDATE assets SET show_source = false WHERE id = $1")
+            .bind(asset.id)
+            .execute(&state.db)
+            .await?;
+    }
+
     // ── Process files: multi-file or zip extract ──
     let is_paid = meta.price_credits > 0 && meta.credit_name.is_empty();
 
@@ -813,6 +830,14 @@ async fn update_asset(
         body.credit_name.as_deref(),
         body.credit_url.as_deref(),
     ).await?;
+
+    if let Some(show_source) = body.show_source {
+        sqlx::query("UPDATE assets SET show_source = $1, updated_at = NOW() WHERE id = $2")
+            .bind(show_source)
+            .bind(id)
+            .execute(&state.db)
+            .await?;
+    }
 
     // Re-fetch to get all updated fields
     let updated = Asset::find_by_id(&state.db, id)
@@ -1972,6 +1997,9 @@ fn asset_to_detail(
         // Filled in by the handler when an engine asked; there is nothing to
         // resolve against here.
         resolved_version: String::new(),
+        show_source: asset.show_source,
+        // Needs a query; `get_asset` fills it in.
+        playable: false,
     }
 }
 
@@ -2006,6 +2034,18 @@ async fn list_asset_files(
             None => false,
         }
     };
+
+    // Hidden source: the creator and buyers still get the list (it is how
+    // they download), nobody else sees what is inside.
+    if !source_visible_to(&asset, user_id) {
+        let bought = match user_id {
+            Some(uid) => asset::user_owns_asset(&state.db, uid, id).await?,
+            None => false,
+        };
+        if !bought {
+            return Ok(Json(Vec::new()));
+        }
+    }
 
     let files = AssetFile::list_by_asset(&state.db, id).await?;
     let infos = build_file_infos(&state, &files, has_access).await;
@@ -2975,9 +3015,15 @@ fn is_text_file(path: &str, mime: &str) -> bool {
 /// extracts that archive into `plugins/<crate>/` and the SDK builds it, so the
 /// bytes have to survive the round trip untouched. Its contents are still
 /// indexed for the file browser — see `store_release_files`.
+///
+/// A game is always unpacked: its web build is served file by file to the
+/// browser player (`play.rs`), and pulling each of hundreds of requests out of
+/// one stored archive would refetch the whole archive every time.
 fn effective_zip_action<'a>(requested: &'a str, category: &str) -> &'a str {
     if is_plugin_category(category) {
         "keep"
+    } else if category == "games" {
+        "extract"
     } else {
         requested
     }
@@ -3281,7 +3327,7 @@ async fn read_archived_bytes(state: &AppState, file: &AssetFile) -> Result<Vec<u
 }
 
 /// A file's bytes, whether it is a stored object or an entry inside one.
-async fn file_bytes(state: &AppState, file: &AssetFile) -> Result<Vec<u8>, ApiError> {
+pub(crate) async fn file_bytes(state: &AppState, file: &AssetFile) -> Result<Vec<u8>, ApiError> {
     if file.archived {
         read_archived_bytes(state, file).await
     } else {
@@ -3291,7 +3337,7 @@ async fn file_bytes(state: &AppState, file: &AssetFile) -> Result<Vec<u8>, ApiEr
 
 /// The authenticated user, if the request carries a valid access token. Used
 /// by the public endpoints, which behave differently for owners.
-fn optional_user(
+pub(crate) fn optional_user(
     headers: &axum::http::HeaderMap,
     jwt_secret: &crate::middleware::JwtSecret,
 ) -> Option<Uuid> {
@@ -3302,6 +3348,13 @@ fn optional_user(
         .and_then(|token| crate::jwt::validate_token(token, &jwt_secret.0).ok())
         .filter(|c| c.token_type == "access")
         .map(|c| c.sub)
+}
+
+/// May this user browse the asset's files on the marketplace at all? Only the
+/// creator, once they have hidden them (`show_source`, migration 062). Docs
+/// stay readable regardless; this governs the tree and the code.
+pub(crate) fn source_visible_to(asset: &Asset, user_id: Option<Uuid>) -> bool {
+    asset.show_source || user_id == Some(asset.creator_id)
 }
 
 /// May this user read the asset's file *contents*? Free assets are open, paid
@@ -3487,7 +3540,8 @@ async fn asset_tree(
         .ok_or(ApiError::NotFound)?;
 
     let user_id = optional_user(&headers, &jwt_secret);
-    let has_access = has_file_access(&state, &asset, user_id).await?;
+    let source_hidden = !source_visible_to(&asset, user_id);
+    let has_access = !source_hidden && has_file_access(&state, &asset, user_id).await?;
 
     let mut files = AssetFile::list_release_tree(&state.db, release.id).await?;
     // An asset uploaded before the file browser existed has only its zip; index
@@ -3495,7 +3549,13 @@ async fn asset_tree(
     if ensure_release_indexed(&state, id, release.id, &files).await {
         files = AssetFile::list_release_tree(&state.db, release.id).await?;
     }
-    let entries = build_tree(&files);
+    // Hidden source still shows its README (that is the listing's front page)
+    // but not the tree, and not the size of what it would have listed.
+    let entries = if source_hidden {
+        Vec::new()
+    } else {
+        build_tree(&files)
+    };
 
     // The README nearest the root becomes the asset's front page.
     let readme_file = files
@@ -3521,8 +3581,11 @@ async fn asset_tree(
         None => None,
     };
 
-    let file_count = files.len() as i64;
-    let total_size = files.iter().map(|f| f.file_size).sum();
+    let (file_count, total_size) = if source_hidden {
+        (0, 0)
+    } else {
+        (files.len() as i64, files.iter().map(|f| f.file_size).sum())
+    };
     let notes_ctx = crate::markdown::MdContext::new(
         id,
         &asset.slug,
@@ -3535,6 +3598,7 @@ async fn asset_tree(
         entries,
         readme,
         has_access,
+        source_hidden,
     }))
 }
 
@@ -3615,7 +3679,8 @@ async fn view_file(
     let file = find_browsable_file(&state, id, release.id, &params.path).await?;
 
     let user_id = optional_user(&headers, &jwt_secret);
-    let has_access = has_file_access(&state, &asset, user_id).await?;
+    let has_access =
+        source_visible_to(&asset, user_id) && has_file_access(&state, &asset, user_id).await?;
     let name = file
         .path
         .rsplit('/')
@@ -3727,7 +3792,7 @@ async fn raw_file(
 
     if !is_public_doc(&file.path) {
         let user_id = optional_user(&headers, &jwt_secret);
-        if !has_file_access(&state, &asset, user_id).await? {
+        if !source_visible_to(&asset, user_id) || !has_file_access(&state, &asset, user_id).await? {
             return Err(ApiError::Unauthorized);
         }
     }

@@ -15,6 +15,7 @@ pub mod marketplace;
 pub mod prebuilt;
 pub mod preview;
 pub mod middleware;
+pub mod play;
 pub mod profiles;
 pub mod user;
 pub mod waitlist;
@@ -47,6 +48,7 @@ pub fn api_router(state: AppState) -> Router {
     Router::new()
         .nest("/auth", auth::router())
         .nest("/marketplace", marketplace::router())
+        .nest("/play", play::router())
         .nest("/prebuilt-plugins", prebuilt::router())
         .nest("/waitlist", waitlist::router())
         .nest("/gameservices", gameservices::router())

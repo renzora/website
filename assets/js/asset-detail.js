@@ -409,6 +409,27 @@
 
                                 <h1 class="mt-2 text-2xl font-bold leading-tight break-words">${a.name}</h1>
 
+                                ${a.playable ? `
+                                    <!-- A game with a web build: play it here, or
+                                         embed the player on another site. -->
+                                    <div class="mt-5 flex gap-2">
+                                        ${(isCreator || a.owned || a.price_credits === 0) ? `
+                                            <a href="/play/${a.slug}" target="_blank" rel="noopener" class="flex-1 px-4 py-3 rounded-xl text-sm font-semibold bg-fuchsia-600 text-white hover:bg-fuchsia-500 transition-colors flex items-center justify-center gap-2"><i class="ph ph-play-fill text-lg"></i>Play in browser</a>
+                                        ` : `
+                                            <span class="flex-1 px-4 py-3 rounded-xl text-sm font-medium bg-white/[0.03] border border-zinc-800/50 text-zinc-400 flex items-center justify-center gap-2"><i class="ph ph-game-controller text-lg"></i>Playable in browser after purchase</span>
+                                        `}
+                                        <button type="button" onclick="toggleEmbedCode()" title="Embed this game on your site" class="px-3.5 py-3 rounded-xl text-sm font-medium bg-white/[0.03] border border-zinc-800/50 text-zinc-300 hover:border-zinc-600 hover:text-white transition-colors flex items-center gap-1.5"><i class="ph ph-code text-lg"></i>Embed</button>
+                                    </div>
+                                    <div id="embed-code-box" class="hidden mt-2">
+                                        <textarea id="embed-code" readonly rows="3" onclick="this.select()" class="w-full px-3 py-2 bg-black/30 border border-zinc-800/60 rounded-lg text-[11px] font-mono text-zinc-300 outline-none resize-none">&lt;iframe src="${location.origin}/play/${a.slug}" width="960" height="600" allow="fullscreen; gamepad; autoplay" allowfullscreen style="border:0;max-width:100%"&gt;&lt;/iframe&gt;</textarea>
+                                        <button type="button" onclick="copyEmbedCode(this)" class="mt-1 text-xs text-accent hover:underline"><i class="ph ph-copy"></i> Copy</button>
+                                        ${a.price_credits > 0 ? '<p class="mt-1 text-[11px] text-zinc-500">Visitors who have not bought it see a link to buy it here.</p>' : ''}
+                                    </div>
+                                ` : ''}
+                                ${(isCreator && a.show_source === false) ? `
+                                    <p class="mt-4 text-xs text-zinc-500 flex items-start gap-1.5"><i class="ph ph-eye-slash mt-0.5"></i><span>Your files are hidden on the marketplace; only the README shows. Change it in <a href="/marketplace/asset/${a.slug}/edit" class="text-accent hover:underline">Edit</a>.</span></p>
+                                ` : ''}
+
                                 <!-- Download: which release, then (for a plugin
                                      with prebuilt binaries) which platform and
                                      engine build, then the button. The version is
@@ -1949,6 +1970,18 @@
             function toggleEmbed() {
                 const el = document.getElementById('embed-code');
                 el.classList.toggle('hidden');
+            }
+
+            function toggleEmbedCode() {
+                document.getElementById('embed-code-box')?.classList.toggle('hidden');
+            }
+            async function copyEmbedCode(btn) {
+                const ta = document.getElementById('embed-code');
+                if (!ta) return;
+                try { await navigator.clipboard.writeText(ta.value); }
+                catch (e) { ta.select(); document.execCommand('copy'); }
+                btn.innerHTML = '<i class="ph ph-check"></i> Copied';
+                setTimeout(() => { btn.innerHTML = '<i class="ph ph-copy"></i> Copy'; }, 1500);
             }
 
             async function downloadAsset(id) {

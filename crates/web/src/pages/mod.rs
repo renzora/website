@@ -14,6 +14,7 @@ pub mod gifts;
 pub mod library;
 pub mod login;
 pub mod marketplace;
+pub mod play;
 pub mod sell;
 pub mod settings;
 pub mod shop;

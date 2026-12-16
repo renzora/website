@@ -207,6 +207,13 @@ pub fn AssetEditPage() -> impl IntoView {
                                 <p class="text-xs text-zinc-600">When enabled, the asset is visible on the marketplace.</p>
                             </div>
                         </label>
+                        <label class="flex items-center gap-3 cursor-pointer select-none">
+                            <input type="checkbox" id="edit-show-source" ${a.show_source !== false ? 'checked' : ''} class="accent-accent w-4 h-4" />
+                            <div>
+                                <span class="text-sm text-zinc-300">Show source files</span>
+                                <p class="text-xs text-zinc-600">When off, visitors see your README but not the files inside your upload. Buyers can still download what they paid for.</p>
+                            </div>
+                        </label>
                     </div>
 
                     <!-- Actions -->
@@ -422,6 +429,7 @@ pub fn AssetEditPage() -> impl IntoView {
                         // only moved by publishing one; sending it from here
                         // could name a version no release has.
                         published: document.getElementById('edit-published').checked,
+                        show_source: document.getElementById('edit-show-source').checked,
                     };
 
                     const res = await fetch('/api/marketplace/' + assetId + '/update', {

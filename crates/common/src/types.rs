@@ -126,7 +126,16 @@ pub struct AssetDetail {
     /// download that cannot load is the failure this whole field exists to stop.
     #[serde(default)]
     pub resolved_version: String,
+    /// Whether the listing's files can be browsed on the marketplace. The
+    /// creator always can; see migration 062.
+    #[serde(default = "default_true")]
+    pub show_source: bool,
+    /// A game whose current release has a web build, playable at `/play/:slug`.
+    #[serde(default)]
+    pub playable: bool,
 }
+
+fn default_true() -> bool { true }
 
 /// Information about an individual file within a multi-file asset.
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -214,6 +223,10 @@ pub struct AssetTreeResponse {
     pub readme: Option<RenderedDoc>,
     /// Whether the caller may read file *contents*. The tree itself is public.
     pub has_access: bool,
+    /// The creator has hidden the files: `entries` is empty and only the
+    /// README is shown.
+    #[serde(default)]
+    pub source_hidden: bool,
 }
 
 /// One file, opened in the browser's viewer.
@@ -360,6 +373,10 @@ pub struct UploadAssetRequest {
     /// For zip uploads: "keep" (store as-is) or "extract" (unpack into individual files).
     #[serde(default = "default_zip_action")]
     pub zip_action: String,
+    /// Whether the files can be browsed on the marketplace. Absent means yes,
+    /// except for games, which start hidden.
+    #[serde(default)]
+    pub show_source: Option<bool>,
 }
 
 fn default_zip_action() -> String { "keep".to_string() }
@@ -384,6 +401,9 @@ pub struct UpdateAssetRequest {
     pub subcategory: Option<String>,
     pub credit_name: Option<String>,
     pub credit_url: Option<String>,
+    /// Open or hide the listing's files on the marketplace.
+    #[serde(default)]
+    pub show_source: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]

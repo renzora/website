@@ -165,6 +165,25 @@ pub fn UploadPage() -> impl IntoView {
                                 </p>
                             </div>
 
+                            <div data-show-for-category="games" class="hidden space-y-3 p-4 bg-fuchsia-500/[0.06] border border-fuchsia-500/20 rounded-xl">
+                                <p class="text-xs font-semibold text-fuchsia-300 flex items-center gap-1.5">
+                                    <i class="ph ph-game-controller"></i>"Playable in the browser"
+                                </p>
+                                <p class="text-xs text-zinc-400 leading-relaxed">
+                                    "Include your web export ("<code class="text-zinc-300">"index.html"</code>" with its "
+                                    <code class="text-zinc-300">".wasm"</code>" and assets) at the top of the .zip or in a "
+                                    <code class="text-zinc-300">"web/"</code>" folder beside your desktop builds, and the game gets a Play button and an embeddable player at "
+                                    <code class="text-zinc-300">"/play/your-game"</code>". Free games play for everyone; paid ones for buyers."
+                                </p>
+                                <label class="flex items-start gap-3 cursor-pointer pt-1">
+                                    <input type="checkbox" id="w-show-source" class="accent-accent w-4 h-4 mt-0.5" />
+                                    <span class="text-sm text-zinc-300">
+                                        "Show source files on the marketplace"
+                                        <span class="block text-xs text-zinc-500">"Off by default: visitors see your README but not the files inside your upload."</span>
+                                    </span>
+                                </label>
+                            </div>
+
                             <div data-show-for-category="scripts,plugins,blueprints" class="hidden p-4 bg-white/[0.01] border border-zinc-800/30 rounded-xl">
                                 <label class="block text-sm text-zinc-400 mb-1.5">"Scripting Language"</label>
                                 <select id="w-script-lang" class="w-full px-4 py-3 bg-white/[0.02] border border-zinc-800/50 rounded-xl text-zinc-50 text-sm outline-none focus:border-accent/50 transition-all">
@@ -643,6 +662,11 @@ pub fn UploadPage() -> impl IntoView {
                     ai_generated: document.getElementById('w-ai-generated').checked,
                     metadata: collectDetailMetadata()
                 };
+                // Games hide their files unless the box is ticked; the server
+                // applies the same default when this is absent.
+                if (category === 'games') {
+                    metaObj.show_source = document.getElementById('w-show-source').checked;
+                }
 
                 const creditName = document.getElementById('w-credit-name').value.trim();
                 if (creditName) {

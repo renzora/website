@@ -37,6 +37,8 @@ pub struct Asset {
     /// Picked by an admin for the `/games` hero and Featured shelf.
     #[sqlx(default)]
     pub featured: bool,
+    /// Whether the files can be browsed on the marketplace (migration 062).
+    pub show_source: bool,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
 }

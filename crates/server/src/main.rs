@@ -12,7 +12,7 @@ use axum::{
     Extension, Json, Router,
 };
 use renzora_api::{api_router, middleware::JwtSecret, AppState};
-use renzora_web::shell::{Shell, EmbedShell};
+use renzora_web::shell::{Shell, EmbedShell, PlayShell};
 use sqlx::postgres::PgPoolOptions;
 use tower_http::compression::CompressionLayer;
 use tower_http::cors::CorsLayer;
@@ -157,6 +157,13 @@ async fn main() {
         async move { render(req).await }
     };
 
+    // The embeddable game player (no nav/shell), framed by other sites.
+    let play_render = leptos_axum::render_app_to_stream(PlayShell);
+    let play_ssr = move |req: Request<Body>| {
+        let render = play_render.clone();
+        async move { render(req).await }
+    };
+
     let db_pool_ext = renzora_api::middleware::DbPool(state.db.clone());
 
     // SEO endpoints (robots.txt + dynamic sitemap.xml) — capture what they need
@@ -251,6 +258,7 @@ async fn main() {
         .route("/privacy", get(ssr.clone()))
         .route("/settings", get(ssr.clone()))
         .route("/embed/preview/:slug", get(embed_ssr.clone()))
+        .route("/play/:slug", get(play_ssr.clone()))
         // Layers
         .layer(Extension(JwtSecret(jwt_secret)))
         .layer(Extension(db_pool_ext))

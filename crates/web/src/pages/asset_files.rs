@@ -428,6 +428,18 @@ pub fn AssetFilesPage() -> impl IntoView {
                 }
 
                 const tree = await tRes.json();
+                // The creator hid the files (migration 062). With a README
+                // there is still something to read; without one, say why the
+                // browser is empty rather than showing an empty tree.
+                if (tree.source_hidden && !tree.readme) {
+                    root.innerHTML = `
+                        <div class="text-center py-20">
+                            <i class="ph ph-eye-slash text-4xl text-zinc-700"></i>
+                            <p class="text-sm text-zinc-500 mt-3">The creator has chosen not to show these files.</p>
+                            <a href="/marketplace/asset/${esc(slug)}" class="text-accent text-sm mt-3 inline-block">Back to the asset</a>
+                        </div>`;
+                    return;
+                }
                 TREE = tree.entries || [];
                 RELEASE = tree.release;
                 README = tree.readme || null;
