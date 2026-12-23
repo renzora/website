@@ -143,6 +143,23 @@ jobs:
 
             # Cleanup old images (BuildKit/GHA cache is unaffected — builds run in CI now)
             docker image prune -f
+
+            # Every deploy pulls an image tagged with its commit, and the prune
+            # above only removes untagged ones, so 410 of them once filled the
+            # disk and took the database down. Keep the newest three (this one
+            # and two to roll back to) and delete the rest. Only commit tags of
+            # this repository are considered, the image just deployed is never
+            # one of them, and without --force docker refuses any image a
+            # container uses. Best-effort: the site is already live by now, so
+            # a failed cleanup must not fail the deploy.
+            docker images ghcr.io/renzora/website --format '{{.Repository}}:{{.Tag}}' \
+              | grep -E ':[0-9a-f]{40}$' \
+              | tail -n +4 \
+              | grep -vxF "$APP_IMAGE" \
+              | xargs -r -n 10 docker rmi > /dev/null \
+              || echo "Warning: some old images could not be deleted"
+            docker images ghcr.io/renzora/website
+            df -h /
             echo "Deploy successful"
           DEPLOY
         timeout-minutes: 10
