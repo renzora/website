@@ -15,10 +15,10 @@ use crate::pages::{
     developers::DevelopersPage,
     docs::{DocsPage, DocArticle},
     donate::DonatePage,
-    download::DownloadPage,
     game::GamePage,
     games::GamesPage,
     gifts::GiftsPage,
+    home::HomePage,
     library::LibraryPage,
     login::{LoginPage, RegisterPage},
     marketplace::MarketplacePage,
@@ -41,7 +41,7 @@ pub fn App() -> impl IntoView {
         // the icon-font subset so the fetch starts in parallel with HTML parsing.
         <Link rel="preload" href="/assets/fonts/phosphor-regular.woff2" as_="font" crossorigin="anonymous" />
         <Title text="Download Renzora, Open Source Bevy Editor & Game Engine" />
-        <Meta name="description" content="Download Renzora, a free, open-source Bevy editor and game engine, a full 2D & 3D visual editor for Bevy with Lua & Rhai scripting, a plugin system, physics and real-time rendering, built in Rust. Available for Windows, macOS, Linux and the web." />
+        <Meta name="description" content="Download Renzora, a free, open-source Bevy editor and game engine, a full 2D & 3D visual editor for Bevy with Rust scripting, a plugin system, physics and real-time rendering, built in Rust. Available for Windows, macOS, Linux and the web." />
         <Meta property="og:type" content="website" />
         <Meta property="og:site_name" content="Renzora" />
         <Meta property="og:title" content="Download Renzora, Open Source Bevy Editor & Game Engine" />
@@ -53,8 +53,7 @@ pub fn App() -> impl IntoView {
             <Nav />
             <main class="app-main">
                 <Routes fallback=|| view! { <p class="text-center text-zinc-500 py-20">"Page not found."</p> }>
-                    // The download page is the site root.
-                    <Route path=path!("/") view=DownloadPage />
+                    <Route path=path!("/") view=HomePage />
                     // The server redirects a page load of `/download`; this
                     // covers a link followed inside the app (an old docs page).
                     <Route path=path!("/download") view=|| view! { <Redirect path="/#download" /> } />

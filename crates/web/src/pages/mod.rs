@@ -11,6 +11,7 @@ pub mod embed;
 pub mod game;
 pub mod games;
 pub mod gifts;
+pub mod home;
 pub mod library;
 pub mod login;
 pub mod marketplace;
