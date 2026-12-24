@@ -17,7 +17,7 @@ pub fn DownloadPage() -> impl IntoView {
             <div class="relative z-10 text-center max-w-3xl mx-auto">
                 <div class="dl-hero-badge inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent/10 border border-accent/20 text-accent text-xs font-medium mb-4 backdrop-blur-sm">
                     <span class="w-1.5 h-1.5 rounded-full bg-accent animate-pulse"></span>
-                    "r1-alpha7 · Early Access"
+                    "r1-alpha8 · Early Access"
                 </div>
 
                 <h1 class="dl-hero-title text-5xl md:text-6xl lg:text-7xl font-extrabold tracking-tight leading-[1.05]">
@@ -147,7 +147,7 @@ pub fn DownloadPage() -> impl IntoView {
                 // always there.
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     <DownloadCard platform="windows" name="Windows" icon="ph-windows-logo" opt_label="Editor · x64" opt_asset="windows-x64.zip" />
-                    <DownloadCard platform="macos" name="macOS" icon="ph-apple-logo" opt_label="Editor · Apple Silicon" opt_asset="macos-arm64.dmg" />
+                    <DownloadCard platform="macos" name="macOS" icon="ph-apple-logo" opt_label="Editor · Apple Silicon" opt_asset="macos-arm64.zip" />
                     <DownloadCard platform="linux" name="Linux" icon="ph-linux-logo" opt_label="Editor · x64" opt_asset="linux-x64.zip" />
                     <DownloadCard platform="web" name="Web" icon="ph-globe" opt_label="" opt_asset="" />
                 </div>
@@ -311,16 +311,16 @@ pub fn DownloadPage() -> impl IntoView {
             //
             // Editors only: the runtimes (`renzora-runtime-*`) are the export
             // templates, and the editor fetches the one it needs when it exports
-            // a game, so nobody has to download them by hand. macOS ships as a
-            // .dmg (the signed app bundle), not a .zip.
+            // a game, so nobody has to download them by hand. macOS is a
+            // .zip like the rest (the signed app, zipped); it was once a .dmg.
             var DL_BUILDS = {
                 windows: [
                     ['windows-x64.zip', 'Editor · x64'],
                     ['windows-arm64.zip', 'Editor · ARM64']
                 ],
                 macos: [
-                    ['macos-arm64.dmg', 'Editor · Apple Silicon'],
-                    ['macos-x64.dmg', 'Editor · Intel x64']
+                    ['macos-arm64.zip', 'Editor · Apple Silicon'],
+                    ['macos-x64.zip', 'Editor · Intel x64']
                 ],
                 linux: [
                     ['linux-x64.zip', 'Editor · x64'],
@@ -428,14 +428,19 @@ pub fn DownloadPage() -> impl IntoView {
                 dlRender();
             }
 
-            // Both channels' releases from one lookup, cached for the tab: the
-            // newest published full release is stable, the newest pre-release is
+            // Both channels' releases from one lookup, cached in the tab for ten
+            // minutes. It used to be cached for the tab's whole life, so a tab
+            // open since before r1-alpha8 kept saying there was no stable
+            // release, through every reload. The newest published full release is stable, the newest pre-release is
             // nightly. With no usable stable release on GitHub (none published
             // yet, or the last one withdrawn) the Stable button is disabled and the page
             // opens on the nightly, rather than offering links that 404.
             async function dlResolve() {
                 var data = null;
-                try { data = JSON.parse(sessionStorage.getItem('renzora_releases_v2') || 'null'); } catch (e) {}
+                try {
+                    var cached = JSON.parse(sessionStorage.getItem('renzora_releases_v3') || 'null');
+                    if (cached && Date.now() - cached.at < 10 * 60 * 1000) data = cached.data;
+                } catch (e) {}
                 if (!data) {
                     try {
                         var res = await fetch('https://api.github.com/repos/renzora/engine/releases?per_page=30');
@@ -470,7 +475,7 @@ pub fn DownloadPage() -> impl IntoView {
                             var s = ver(data.stable.tag), n = ver(data.nightly.tag);
                             if (s !== null && n !== null && s < n - 1) data.stable = null;
                         }
-                        try { sessionStorage.setItem('renzora_releases_v2', JSON.stringify(data)); } catch (e) {}
+                        try { sessionStorage.setItem('renzora_releases_v3', JSON.stringify({ at: Date.now(), data: data })); } catch (e) {}
                     } catch (e) {
                         var t = document.getElementById('dl-release-tag');
                         if (t) t.textContent = 'see all releases';
