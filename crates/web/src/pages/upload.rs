@@ -57,7 +57,7 @@ pub fn UploadPage() -> impl IntoView {
                                     onclick="document.getElementById('w-file').click()">
                                     <i class="ph ph-file-arrow-up text-2xl text-zinc-600 mb-2"></i>
                                     <p id="file-drop-label" class="text-sm text-zinc-500">"Drop a file or click to browse"</p>
-                                    <p class="text-xs text-zinc-600 mt-2">"Accepted formats vary by category — max 50 MB"</p>
+                                    <p class="text-xs text-zinc-600 mt-2">"Accepted formats vary by category. Max 2 GB."</p>
                                     <input type="file" id="w-file" class="hidden" onchange="previewMainFile(this)"
                                         accept=".zip,.rar,.7z,.lua,.rhai,.rs,.wesl,.wgsl,.glsl,.fbx,.obj,.gltf,.glb,.blend,.png,.jpg,.svg,.hdr,.exr,.mp4,.webm,.mov,.wav,.ogg,.mp3,.flac,.ttf,.otf,.json,.ron" />
                                 </div>
@@ -290,6 +290,7 @@ pub fn UploadPage() -> impl IntoView {
             </div>
         </section>
 
+        <script src=crate::assets::DIRECT_UPLOAD_JS.as_str()></script>
         <script>
         r##"
         // Only the category needs tracking now that the form is a single page —
@@ -551,8 +552,8 @@ pub fn UploadPage() -> impl IntoView {
                 const f = input.files[0];
                 const sizeMB = (f.size / 1024 / 1024).toFixed(1);
                 label.innerHTML = '<strong>' + escHtml(f.name) + '</strong> <span class="text-zinc-600">(' + sizeMB + ' MB)</span>';
-                if (f.size > 50 * 1024 * 1024) {
-                    label.innerHTML += ' <span class="text-red-400">— exceeds 50MB limit</span>';
+                if (f.size > 2 * 1024 * 1024 * 1024) {
+                    label.innerHTML += ' <span class="text-red-400">is over the 2 GB limit</span>';
                 }
                 updateDownloadNameHint();
             }
@@ -643,7 +644,10 @@ pub fn UploadPage() -> impl IntoView {
 
             const btn = document.getElementById('publish-btn');
             const originalHtml = btn.innerHTML;
-            btn.innerHTML = '<div class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div> Publishing...';
+            const showProgress = (text) => {
+                btn.innerHTML = '<div class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div> ' + text;
+            };
+            showProgress('Publishing...');
             btn.disabled = true;
 
             try {
@@ -677,7 +681,8 @@ pub fn UploadPage() -> impl IntoView {
 
                 const fd = new FormData();
                 fd.append('metadata', JSON.stringify(metaObj));
-                fd.append('file', file);
+                await attachAssetFile(fd, file, token, showProgress);
+                showProgress('Publishing...');
                 if (thumbnail) fd.append('thumbnail', thumbnail);
 
                 const headers = { 'Authorization': 'Bearer ' + token };

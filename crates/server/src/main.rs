@@ -132,6 +132,9 @@ async fn main() {
         collab_rooms: renzora_api::collab::CollabRooms::new(),
     };
 
+    // Files sent straight to storage: resume interrupted ones, clear abandoned ones.
+    tokio::spawn(renzora_api::direct_upload::run_maintenance(state.clone()));
+
     // CORS
     let origins: Vec<HeaderValue> = allowed_origins
         .split(',')

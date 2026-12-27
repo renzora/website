@@ -19,10 +19,20 @@ use renzora_models::tag::Tag;
 use renzora_models::user::User;
 use uuid::Uuid;
 
+use renzora_models::direct_upload::DirectUpload;
+
+use crate::direct_upload::{self, ArchiveContents, Claims, IndexedEntry, TempFile};
 use crate::{error::ApiError, middleware, middleware::AuthUser, preview, AppState};
 
 /// Largest single asset file, checked in each upload handler.
-const MAX_ASSET_FILE_BYTES: usize = 2 * 1024 * 1024 * 1024;
+pub(crate) const MAX_ASSET_FILE_BYTES: usize = 2 * 1024 * 1024 * 1024;
+
+/// Largest set of files we will load or zip up in one go. The server has 2 GB
+/// of memory, so anything over this is handed out as a storage link instead.
+const MAX_IN_MEMORY_BYTES: i64 = 500 * 1024 * 1024;
+
+/// Largest plugin source zip. The build service reads it whole.
+const MAX_PLUGIN_BYTES: i64 = 200 * 1024 * 1024;
 
 /// Request body cap for the routes that take an asset's files: one maximum
 /// file plus room for the cover image and the rest of the form. The app-wide
@@ -53,6 +63,7 @@ pub fn router() -> Router<AppState> {
         // One segment, so it cannot collide with the two-segment `/:id/...`
         // routes; the per-asset series lives at `/:id/stats`.
         .route("/stats", get(creator_stats_series))
+        .merge(direct_upload::router())
         .layer(axum::middleware::from_fn(middleware::require_auth));
 
     // Downloads authenticate optionally: a free asset is downloadable by
@@ -343,6 +354,7 @@ async fn get_asset(
 ///    tags, licence, ai_generated, metadata (material details etc.), zip_action ("keep"|"extract")
 /// - `file` (required, repeatable): One or more asset files. If a single .zip with zip_action="extract",
 ///    the server will unpack it into individual files.
+/// - `upload_id` (in place of any `file`): a file already sent straight to storage, see `direct_upload`
 /// - `thumbnail` (optional): Cover image (.png, .jpg, .webp)
 /// - `screenshot_0`..`screenshot_9` (optional): Gallery screenshots
 /// - `video` (optional): Video preview (.mp4, .webm)
@@ -353,7 +365,8 @@ async fn upload_asset(
     mut multipart: Multipart,
 ) -> Result<Json<AssetDetail>, ApiError> {
     let mut metadata: Option<UploadAssetRequest> = None;
-    let mut uploaded_files: Vec<(String, Vec<u8>)> = Vec::new(); // (filename, data)
+    let mut uploaded_files: Vec<Uploaded> = Vec::new();
+    let mut claims = Claims::new(&state, auth.user_id);
     let mut thumb_path: Option<String> = None;
     let mut screenshots: Vec<String> = Vec::new();
     let mut video_url: Option<String> = None;
@@ -387,7 +400,17 @@ async fn upload_asset(
                 if data.len() > MAX_ASSET_FILE_BYTES {
                     return Err(ApiError::Validation("File exceeds 2GB limit".into()));
                 }
-                uploaded_files.push((filename, data.to_vec()));
+                uploaded_files.push(Uploaded::Memory { name: filename, data: data.to_vec() });
+            }
+            "upload_id" => {
+                if uploaded_files.len() >= 20 {
+                    return Err(ApiError::Validation("Maximum 20 files per upload".into()));
+                }
+                let id = field
+                    .text()
+                    .await
+                    .map_err(|e| ApiError::Validation(format!("Failed to read upload_id: {e}")))?;
+                uploaded_files.push(Uploaded::Stored(claims.take(&id).await?));
             }
             "thumbnail" => {
                 let filename = field.file_name().unwrap_or("thumb.png").to_string();
@@ -550,18 +573,7 @@ async fn upload_asset(
     // crate name the editor needs to name the directory.
     let mut meta_extra = meta.metadata.clone();
     if is_plugin_category(&meta.category) {
-        if uploaded_files.len() != 1 {
-            return Err(ApiError::Validation(
-                "A plugin must be a single .zip of its source".into(),
-            ));
-        }
-        let (fname, data) = &uploaded_files[0];
-        if !fname.to_lowercase().ends_with(".zip") {
-            return Err(ApiError::Validation(
-                "A plugin must be uploaded as a .zip of its source".into(),
-            ));
-        }
-        let crate_name = plugin_crate_name(data)?;
+        let crate_name = uploaded_plugin_name(&uploaded_files)?;
         // The editor reads this to name the folder it extracts into, and it is
         // the dll stem the loader looks for afterwards.
         if let Some(obj) = meta_extra.as_object_mut() {
@@ -575,7 +587,7 @@ async fn upload_asset(
 
     // Auto-populate download_filename from the first uploaded file if not explicitly set
     let download_filename = if meta.download_filename.is_empty() {
-        uploaded_files.first().map(|(n, _)| n.clone()).unwrap_or_default()
+        uploaded_files.first().map(|f| f.name().to_string()).unwrap_or_default()
     } else {
         meta.download_filename.clone()
     };
@@ -599,6 +611,16 @@ async fn upload_asset(
             )));
         }
     }
+
+    // A plugin's zip is the deliverable, not a container to unpack: the editor
+    // extracts the whole source tree into `plugins/<crate>/` and builds it, so
+    // the bytes have to stay exactly as uploaded. Its contents are still
+    // indexed for browsing, see `store_release_files`.
+    //
+    // Opened before the listing is created, so an archive we refuse does not
+    // leave an empty listing behind.
+    let stored_action = effective_zip_action(&meta.zip_action, &meta.category);
+    let entries = release_entries(&state, uploaded_files, stored_action).await?;
 
     let asset = Asset::create_full(
         &state.db,
@@ -646,13 +668,8 @@ async fn upload_asset(
     )
     .await?;
 
-    // A plugin's zip is the deliverable, not a container to unpack: the editor
-    // extracts the whole source tree into `plugins/<crate>/` and builds it, so
-    // the bytes have to stay exactly as uploaded. Its contents are still
-    // indexed for browsing — see `store_release_files`.
-    let stored_action = effective_zip_action(&meta.zip_action, &meta.category);
-    let entries = archive_entries(uploaded_files, stored_action)?;
     let stored = store_release_files(&state, asset.id, release.id, is_paid, entries).await?;
+    claims.finish().await;
     let multi_file = stored.multi_file;
 
     // A CHANGELOG.md in the archive seeds the release notes, the same way the
@@ -869,7 +886,8 @@ async fn update_asset_files(
         return Err(ApiError::Unauthorized);
     }
 
-    let mut new_files: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut new_files: Vec<Uploaded> = Vec::new();
+    let mut claims = Claims::new(&state, auth.user_id);
     let mut zip_action = "keep".to_string();
 
     while let Some(field) = multipart.next_field().await.map_err(|e| {
@@ -884,7 +902,12 @@ async fn update_asset_files(
                 if data.len() > MAX_ASSET_FILE_BYTES {
                     return Err(ApiError::Validation("File exceeds 2GB limit".into()));
                 }
-                new_files.push((filename, data.to_vec()));
+                new_files.push(Uploaded::Memory { name: filename, data: data.to_vec() });
+            }
+            "upload_id" => {
+                let id = field.text().await
+                    .map_err(|e| ApiError::Validation(format!("Failed to read upload_id: {e}")))?;
+                new_files.push(Uploaded::Stored(claims.take(&id).await?));
             }
             "zip_action" => {
                 let val = field.text().await.unwrap_or_default();
@@ -905,6 +928,16 @@ async fn update_asset_files(
     // path, for fixing a bad upload. Shipping a new version is a release
     // (`POST /:id/releases`), which keeps the old files downloadable.
     if !new_files.is_empty() {
+        // Same rule as upload: a plugin is one zip of source, kept whole. Its
+        // crate name is re-read here because a rename is a legitimate update
+        // and the editor keys the install directory off it.
+        let crate_name = is_plugin_category(&asset.category)
+            .then(|| uploaded_plugin_name(&new_files))
+            .transpose()?;
+        // Opened before the old files go, so a bad archive costs nothing.
+        let stored_action = effective_zip_action(&zip_action, &asset.category);
+        let entries = release_entries(&state, new_files, stored_action).await?;
+
         let release = match AssetRelease::find_current(&state.db, id).await? {
             Some(r) => r,
             // An asset from before the release system, or one that never got
@@ -924,16 +957,7 @@ async fn update_asset_files(
 
         let is_paid = asset.price_credits > 0 && asset.credit_name.is_empty();
 
-        // Same rule as upload: a plugin is one zip of source, kept whole. Its
-        // crate name is re-read here because a rename is a legitimate update
-        // and the editor keys the install directory off it.
-        if is_plugin_category(&asset.category) {
-            if new_files.len() != 1 || !new_files[0].0.to_lowercase().ends_with(".zip") {
-                return Err(ApiError::Validation(
-                    "A plugin must be a single .zip of its source".into(),
-                ));
-            }
-            let crate_name = plugin_crate_name(&new_files[0].1)?;
+        if let Some(crate_name) = crate_name {
             let mut meta = asset.metadata.clone();
             match meta.as_object_mut() {
                 Some(obj) => {
@@ -948,9 +972,8 @@ async fn update_asset_files(
                 .await?;
         }
 
-        let stored_action = effective_zip_action(&zip_action, &asset.category);
-        let entries = archive_entries(new_files, stored_action)?;
         store_release_files(&state, id, release.id, is_paid, entries).await?;
+        claims.finish().await;
     }
 
     let updated = Asset::find_by_id(&state.db, id)
@@ -1267,17 +1290,19 @@ async fn serve_asset_file(
         .unwrap_or(&content_type_hint)
         .to_string();
 
-    let bytes = resp.bytes().await
-        .map_err(|e| ApiError::Internal(format!("Failed to read file: {e}")))?;
-
-    // After the bytes are in hand, not before: a storage failure above is the
+    // After storage has answered, not before: a storage failure above is the
     // proxy's problem, and counting a download the caller never received would
     // put the error in the creator's statistics instead.
     if installing {
         Asset::increment_downloads(&state.db, id).await?;
     }
 
-    let mut response = axum::response::Response::builder()
+    let mut response = axum::response::Response::builder();
+    // Lets the editor show how far a download has got.
+    if let Some(length) = resp.content_length() {
+        response = response.header("content-length", length);
+    }
+    let mut response = response
         .header("content-type", content_type)
         // An install is a one-off fetch of the real file; only the preview is
         // worth caching for an hour.
@@ -1289,7 +1314,10 @@ async fn serve_asset_file(
     if let Some(name) = filename.filter(|n| !n.is_empty()) {
         response = response.header("content-disposition", attachment_header(&name));
     }
-    Ok(response.body(axum::body::Body::from(bytes)).unwrap())
+    // Passed on as it arrives: a listing can be 2 GB, more than our memory.
+    Ok(response
+        .body(axum::body::Body::from_stream(resp.bytes_stream()))
+        .unwrap())
 }
 
 /// Record a view of an asset from a client that never loads its web page.
@@ -2162,6 +2190,11 @@ async fn download_all_zip(
 /// `/download-zip` and by `install-file`, which serves a multi-file asset this
 /// way rather than as its first file.
 async fn zip_asset_files(state: &AppState, files: &[AssetFile]) -> Result<Vec<u8>, ApiError> {
+    if files.iter().map(|f| f.file_size).sum::<i64>() > MAX_IN_MEMORY_BYTES {
+        return Err(ApiError::Validation(
+            "These files are too large to zip together. Download them one at a time".into(),
+        ));
+    }
     let mut zip_buf = Vec::new();
     {
         let mut zip_writer = zip::ZipWriter::new(std::io::Cursor::new(&mut zip_buf));
@@ -2279,20 +2312,10 @@ pub(crate) async fn store_blob(
     let sha = storage_blob::sha256_hex(data);
     let content_type = mime_from_extension(filename);
 
-    // Fanned out by the first two hex characters. A single flat prefix with
-    // hundreds of thousands of keys under it is awkward to list and, on some
-    // backends, slower to write into.
-    let ext = filename.rsplit('.').next().unwrap_or("");
-    let proposed = if ext.is_empty() || ext == filename {
-        format!("private/blobs/{}/{}", &sha[..2], sha)
-    } else {
-        format!("private/blobs/{}/{}.{}", &sha[..2], sha, ext.to_lowercase())
-    };
-
     let claim = StorageBlob::claim(
         &state.db,
         &sha,
-        &proposed,
+        &blob_key(&sha, filename),
         data.len() as i64,
         &content_type,
     )
@@ -2310,6 +2333,44 @@ pub(crate) async fn store_blob(
     // know who caused an upload.
     let _ = asset_id;
     Ok((key, sha))
+}
+
+/// Where the bytes with this hash are stored.
+///
+/// Fanned out by the first two hex characters. A single flat prefix with
+/// hundreds of thousands of keys under it is awkward to list and, on some
+/// backends, slower to write into.
+fn blob_key(sha: &str, filename: &str) -> String {
+    let ext = filename.rsplit('.').next().unwrap_or("");
+    if ext.is_empty() || ext == filename {
+        format!("private/blobs/{}/{}", &sha[..2], sha)
+    } else {
+        format!("private/blobs/{}/{}.{}", &sha[..2], sha, ext.to_lowercase())
+    }
+}
+
+/// Copy an object to another key without downloading it.
+async fn copy_in_storage(state: &AppState, from: &str, to: &str, size: i64) -> Result<(), ApiError> {
+    let bucket = state
+        .s3_bucket
+        .as_ref()
+        .ok_or_else(|| ApiError::Internal("Object storage is not configured".into()))?;
+    let status = bucket
+        .copy_object_internal(from, to)
+        .await
+        .map_err(|e| ApiError::Internal(format!("S3 copy failed: {e}")))?;
+    // S3 can answer 200 to a copy that then failed, so look at the result.
+    let (copied, _) = bucket
+        .head_object(to)
+        .await
+        .map_err(|e| ApiError::Internal(format!("S3 copy could not be checked: {e}")))?;
+    if status != 200 || copied.content_length != Some(size) {
+        return Err(ApiError::Internal(format!(
+            "S3 copy returned status {status} and {:?} of {size} bytes",
+            copied.content_length
+        )));
+    }
+    Ok(())
 }
 
 /// Delete a file's object, but only when no other file still points at it.
@@ -2652,15 +2713,45 @@ fn is_plugin_category(slug: &str) -> bool {
 /// difference between zipping the crate's contents and zipping its folder —
 /// both are things people do, and neither is wrong.
 fn plugin_crate_name(data: &[u8]) -> Result<String, ApiError> {
-    use std::io::Read;
-
-    let reader = std::io::Cursor::new(data);
-    let mut archive = zip::ZipArchive::new(reader)
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(data))
         .map_err(|e| ApiError::Validation(format!("Invalid zip file: {e}")))?;
+    crate_name_in(&mut archive)
+}
+
+/// The same check for a publish request's files: exactly one source zip.
+fn uploaded_plugin_name(files: &[Uploaded]) -> Result<String, ApiError> {
+    let [file] = files else {
+        return Err(ApiError::Validation(
+            "A plugin must be a single .zip of its source".into(),
+        ));
+    };
+    if !direct_upload::is_zip(file.name()) {
+        return Err(ApiError::Validation(
+            "A plugin must be uploaded as a .zip of its source".into(),
+        ));
+    }
+    if file.size() > MAX_PLUGIN_BYTES {
+        return Err(ApiError::Validation(
+            "A plugin's source zip can be at most 200MB. Publish large assets as their own listing"
+                .into(),
+        ));
+    }
+    match file {
+        Uploaded::Memory { data, .. } => plugin_crate_name(data),
+        Uploaded::Stored(upload) => archive_contents(upload)?
+            .crate_name
+            .map_err(ApiError::Validation),
+    }
+}
+
+pub(crate) fn crate_name_in<R: std::io::Read + std::io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+) -> Result<String, ApiError> {
+    use std::io::Read;
 
     let mut manifest: Option<String> = None;
     for i in 0..archive.len() {
-        let mut f = archive
+        let f = archive
             .by_index(i)
             .map_err(|e| ApiError::Validation(format!("Invalid zip entry: {e}")))?;
         let name = f.name().to_string();
@@ -2671,7 +2762,8 @@ fn plugin_crate_name(data: &[u8]) -> Result<String, ApiError> {
             continue;
         }
         let mut text = String::new();
-        if f.read_to_string(&mut text).is_err() {
+        // Bounded: what the entry unpacks to is up to whoever made the zip.
+        if f.take(1024 * 1024).read_to_string(&mut text).is_err() {
             return Err(ApiError::Validation("Cargo.toml is not valid UTF-8".into()));
         }
         // Prefer the shallowest one.
@@ -2720,25 +2812,81 @@ fn plugin_crate_name(data: &[u8]) -> Result<String, ApiError> {
 /// every archive has (`my-plugin-1.2.0/src/...`) and nobody wants to click
 /// through it on every visit.
 fn extract_zip_files(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, ApiError> {
-    use std::io::Read;
-
-    let reader = std::io::Cursor::new(data);
-    let mut archive = zip::ZipArchive::new(reader)
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(data))
         .map_err(|e| ApiError::Validation(format!("Invalid zip file: {e}")))?;
+    extractable_files(&mut archive)?
+        .into_iter()
+        .map(|(path, entry)| {
+            let data = read_entry(&mut archive, &path, &entry)?;
+            Ok((path, data))
+        })
+        .collect()
+}
 
+/// Where a file is in a zip, and how big the zip says it is.
+struct ArchiveEntry {
+    index: usize,
+    size: u64,
+}
+
+/// The files of a zip that is about to be unpacked, or why it is too big to be.
+fn extractable_files<R: std::io::Read + std::io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+) -> Result<Vec<(String, ArchiveEntry)>, ApiError> {
     if archive.len() > MAX_ARCHIVE_ENTRIES {
         return Err(ApiError::Validation(format!(
             "Zip contains too many entries (max {MAX_ARCHIVE_ENTRIES})"
         )));
     }
-
-    let mut files = Vec::new();
-    let mut total_size: u64 = 0;
+    let files = archive_files(archive)?;
     let max_total: u64 = 500 * 1024 * 1024; // 500MB
     let max_single: u64 = 200 * 1024 * 1024; // 200MB
+    if let Some((path, _)) = files.iter().find(|(_, e)| e.size > max_single) {
+        return Err(ApiError::Validation(format!("File '{path}' exceeds 200MB limit")));
+    }
+    // Saturating, because these sizes are whatever the zip claims.
+    if files.iter().fold(0u64, |sum, (_, e)| sum.saturating_add(e.size)) > max_total {
+        return Err(ApiError::Validation(
+            "Total uncompressed size exceeds 500MB limit".into(),
+        ));
+    }
+    if files.is_empty() {
+        return Err(ApiError::Validation("Zip contains no extractable files".into()));
+    }
+    Ok(files)
+}
 
+/// Unpack one file. A zip can claim a small size and unpack to a huge one, so
+/// reading stops there.
+fn read_entry<R: std::io::Read + std::io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    path: &str,
+    entry: &ArchiveEntry,
+) -> Result<Vec<u8>, ApiError> {
+    use std::io::Read;
+
+    let failed = |e: &dyn std::fmt::Display| {
+        ApiError::Validation(format!("Failed to extract '{path}': {e}"))
+    };
+    let file = archive.by_index(entry.index).map_err(|e| failed(&e))?;
+    let mut buf = Vec::with_capacity(entry.size as usize);
+    file.take(entry.size + 1)
+        .read_to_end(&mut buf)
+        .map_err(|e| failed(&e))?;
+    if buf.len() as u64 > entry.size {
+        return Err(failed(&"it is larger than the zip says"));
+    }
+    Ok(buf)
+}
+
+/// Every file in a zip that is content, under a clean path, with a single
+/// wrapping folder stripped. No size limits: see [`extractable_files`].
+fn archive_files<R: std::io::Read + std::io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+) -> Result<Vec<(String, ArchiveEntry)>, ApiError> {
+    let mut files = Vec::new();
     for i in 0..archive.len() {
-        let mut entry = archive
+        let entry = archive
             .by_index(i)
             .map_err(|e| ApiError::Validation(format!("Failed to read zip entry: {e}")))?;
 
@@ -2765,31 +2913,7 @@ fn extract_zip_files(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, ApiError> {
             continue;
         };
 
-        // Size check
-        let size = entry.size();
-        if size > max_single {
-            return Err(ApiError::Validation(format!(
-                "File '{}' exceeds 200MB limit",
-                path
-            )));
-        }
-        total_size += size;
-        if total_size > max_total {
-            return Err(ApiError::Validation(
-                "Total uncompressed size exceeds 500MB limit".into(),
-            ));
-        }
-
-        let mut buf = Vec::with_capacity(size as usize);
-        entry
-            .read_to_end(&mut buf)
-            .map_err(|e| ApiError::Validation(format!("Failed to extract '{}': {e}", path)))?;
-
-        files.push((path, buf));
-    }
-
-    if files.is_empty() {
-        return Err(ApiError::Validation("Zip contains no extractable files".into()));
+        files.push((path, ArchiveEntry { index: i, size: entry.size() }));
     }
 
     strip_common_root(&mut files);
@@ -2837,7 +2961,7 @@ pub(crate) fn sanitize_archive_path(raw: &str) -> Option<String> {
 }
 
 /// If every entry sits under the same top-level directory, drop it.
-pub(crate) fn strip_common_root(files: &mut [(String, Vec<u8>)]) {
+pub(crate) fn strip_common_root<T>(files: &mut [(String, T)]) {
     let Some(first_root) = files
         .first()
         .and_then(|(p, _)| p.split_once('/'))
@@ -2860,7 +2984,7 @@ pub(crate) fn strip_common_root(files: &mut [(String, Vec<u8>)]) {
 }
 
 /// Derive MIME type from file extension.
-fn mime_from_extension(filename: &str) -> String {
+pub(crate) fn mime_from_extension(filename: &str) -> String {
     let ext = filename.rsplit('.').next().unwrap_or("").to_lowercase();
     match ext.as_str() {
         "png" => "image/png",
@@ -3029,7 +3153,120 @@ fn effective_zip_action<'a>(requested: &'a str, category: &str) -> &'a str {
     }
 }
 
-/// Turn a multipart upload into the archive entries to store: either the
+/// One file of a publish request.
+enum Uploaded {
+    /// Sent in the request itself.
+    Memory { name: String, data: Vec<u8> },
+    /// Already in storage, sent there by the client. See `direct_upload`.
+    Stored(DirectUpload),
+}
+
+impl Uploaded {
+    fn name(&self) -> &str {
+        match self {
+            Self::Memory { name, .. } => name,
+            Self::Stored(u) => &u.filename,
+        }
+    }
+
+    fn size(&self) -> i64 {
+        match self {
+            Self::Memory { data, .. } => data.len() as i64,
+            Self::Stored(u) => u.byte_size,
+        }
+    }
+}
+
+/// What was read out of a stored zip when its upload finished.
+fn archive_contents(upload: &DirectUpload) -> Result<ArchiveContents, ApiError> {
+    upload
+        .contents
+        .clone()
+        .and_then(|c| serde_json::from_value(c).ok())
+        .ok_or_else(|| ApiError::Internal(format!("Direct upload {} has no index", upload.id)))
+}
+
+/// The files a release will have, ready to be stored.
+enum ReleaseEntries {
+    Files(Vec<(String, Uploaded)>),
+    /// A stored zip being unpacked. It can be larger than our memory, so it is
+    /// read from disk one file at a time.
+    Archive(OpenArchive),
+}
+
+struct OpenArchive {
+    files: Vec<(String, ArchiveEntry)>,
+    // Before `_on_disk`: fields drop in order, and Windows will not delete a
+    // file that is still open.
+    archive: zip::ZipArchive<std::fs::File>,
+    _on_disk: TempFile,
+}
+
+/// Work out a release's files from what was uploaded.
+///
+/// Everything that can be wrong with the files is found here, so callers run
+/// this before they create or replace anything.
+async fn release_entries(
+    state: &AppState,
+    uploaded: Vec<Uploaded>,
+    zip_action: &str,
+) -> Result<ReleaseEntries, ApiError> {
+    // Several files are downloaded as one zip that we build in memory.
+    if uploaded.len() > 1 && uploaded.iter().map(Uploaded::size).sum::<i64>() > MAX_IN_MEMORY_BYTES {
+        return Err(ApiError::Validation(
+            "Several files can add up to 500MB at most. Put them in one zip to publish more".into(),
+        ));
+    }
+
+    match uploaded.as_slice() {
+        [Uploaded::Stored(u)] if zip_action == "extract" && direct_upload::is_zip(&u.filename) => {
+            let (on_disk, _) = TempFile::download(state, &u.storage_key, u.byte_size).await?;
+            let opened = tokio::task::spawn_blocking(move || {
+                let mut file = on_disk.open()?;
+                direct_upload::check_zip_index(&mut file)?;
+                let mut archive = zip::ZipArchive::new(file)
+                    .map_err(|e| ApiError::Validation(format!("Invalid zip file: {e}")))?;
+                let files = extractable_files(&mut archive)?;
+                Ok::<_, ApiError>(OpenArchive { files, archive, _on_disk: on_disk })
+            })
+            .await
+            .map_err(|e| ApiError::Internal(format!("Opening the archive failed: {e}")))??;
+            Ok(ReleaseEntries::Archive(opened))
+        }
+        [Uploaded::Memory { .. }] => {
+            let in_memory = uploaded
+                .into_iter()
+                .filter_map(|u| match u {
+                    Uploaded::Memory { name, data } => Some((name, data)),
+                    Uploaded::Stored(_) => None,
+                })
+                .collect();
+            let files = archive_entries(in_memory, zip_action)?
+                .into_iter()
+                .map(|(path, data)| (path.clone(), Uploaded::Memory { name: path, data }))
+                .collect();
+            Ok(ReleaseEntries::Files(files))
+        }
+        _ => Ok(ReleaseEntries::Files(
+            uploaded
+                .into_iter()
+                .map(|u| (root_level_name(u.name()), u))
+                .filter(|(name, _)| !name.is_empty())
+                .collect(),
+        )),
+    }
+}
+
+/// A file name with any directory the browser sent along with it removed.
+fn root_level_name(name: &str) -> String {
+    name.replace('\\', "/")
+        .rsplit('/')
+        .next()
+        .unwrap_or("file")
+        .to_string()
+}
+
+/// Turn files sent in the request into the archive entries to store: either the
 /// unpacked contents of a single zip, or the uploaded files as they came.
 fn archive_entries(
     uploaded: Vec<(String, Vec<u8>)>,
@@ -3046,19 +3283,10 @@ fn archive_entries(
         return extract_zip_files(&uploaded[0].1);
     }
 
-    // Not extracted: each upload is a root-level file. Strip any directory
-    // component the browser sent along with the name.
+    // Not extracted: each upload is a root-level file.
     Ok(uploaded
         .into_iter()
-        .map(|(name, data)| {
-            let clean = name
-                .replace('\\', "/")
-                .rsplit('/')
-                .next()
-                .unwrap_or("file")
-                .to_string();
-            (clean, data)
-        })
+        .map(|(name, data)| (root_level_name(&name), data))
         .filter(|(name, _)| !name.is_empty())
         .collect())
 }
@@ -3079,64 +3307,43 @@ async fn store_release_files(
     asset_id: Uuid,
     release_id: Uuid,
     is_paid: bool,
-    entries: Vec<(String, Vec<u8>)>,
+    entries: ReleaseEntries,
 ) -> Result<StoredRelease, ApiError> {
-    let multi_file = entries.len() > 1;
+    let target = ReleaseTarget { asset_id, release_id, is_paid };
     let mut changelog = None;
 
-    for (i, (path, data)) in entries.iter().enumerate() {
-        let filename = path.rsplit('/').next().unwrap_or(path);
-        let mime = mime_from_extension(filename);
-
-        // Content addressed: identical bytes are stored once, so a release only
-        // costs what is actually new in it. Republishing a plugin with one line
-        // changed used to store a second full copy of every other file.
-        let (file_key, blob_sha) = store_blob(state, asset_id, filename, data).await?;
-
-        // Generate preview for paid assets with previewable content
-        let preview_key = if is_paid && preview::is_previewable(&mime) {
-            generate_preview_key(state, asset_id, filename, data, &mime)
+    let multi_file = match entries {
+        ReleaseEntries::Files(files) => {
+            for (i, (path, file)) in files.iter().enumerate() {
+                match file {
+                    Uploaded::Memory { data, .. } => {
+                        let notes = store_release_file(state, &target, i, path, data).await?;
+                        changelog = changelog.or(notes);
+                    }
+                    Uploaded::Stored(u) => store_direct_upload(state, &target, i, path, u).await?,
+                }
+            }
+            files.len() > 1
+        }
+        ReleaseEntries::Archive(mut open) => {
+            let files = std::mem::take(&mut open.files);
+            let multi_file = files.len() > 1;
+            for (i, (path, entry)) in files.into_iter().enumerate() {
+                // Unpacking is slow, blocking work, so the archive goes to a
+                // blocking thread and back for each file.
+                let (back, path, data) = tokio::task::spawn_blocking(move || {
+                    let data = read_entry(&mut open.archive, &path, &entry);
+                    (open, path, data)
+                })
                 .await
-                .ok()
-        } else {
-            None
-        };
-
-        // Cache the text of public docs so reading them never touches storage.
-        let text = if is_public_doc(path) && data.len() <= MAX_TEXT_VIEW_BYTES {
-            String::from_utf8(data.clone()).ok()
-        } else {
-            None
-        };
-
-        if changelog.is_none() && is_changelog(path) {
-            changelog = String::from_utf8(data.clone()).ok();
+                .map_err(|e| ApiError::Internal(format!("Unpacking failed: {e}")))?;
+                open = back;
+                let notes = store_release_file(state, &target, i, &path, &data?).await?;
+                changelog = changelog.or(notes);
+            }
+            multi_file
         }
-
-        AssetFile::insert(
-            &state.db,
-            asset_id,
-            Some(release_id),
-            &file_key,
-            preview_key.as_deref(),
-            filename,
-            path,
-            data.len() as i64,
-            &mime,
-            i as i32,
-            false,
-            text.as_deref(),
-            Some(&blob_sha),
-        )
-        .await?;
-
-        // A zip kept whole is still worth reading. Index what's inside it so
-        // the asset gets a file tree and its README renders, without touching
-        // the stored bytes — which for a plugin the editor has to build from.
-        if mime == "application/zip" {
-            index_archive_contents(state, asset_id, release_id, &file_key, data).await;
-        }
-    }
+    };
 
     // Keep the legacy single-file pointer and the multi-file flag in step with
     // whatever the current release now holds.
@@ -3159,12 +3366,196 @@ async fn store_release_files(
     })
 }
 
+/// The release that files are being stored for.
+struct ReleaseTarget {
+    asset_id: Uuid,
+    release_id: Uuid,
+    is_paid: bool,
+}
+
+/// Store one file we hold the bytes of. Returns its text if it is a changelog.
+async fn store_release_file(
+    state: &AppState,
+    target: &ReleaseTarget,
+    order: usize,
+    path: &str,
+    data: &[u8],
+) -> Result<Option<String>, ApiError> {
+    let asset_id = target.asset_id;
+    let filename = path.rsplit('/').next().unwrap_or(path);
+    let mime = mime_from_extension(filename);
+
+    // Content addressed: identical bytes are stored once, so a release only
+    // costs what is actually new in it. Republishing a plugin with one line
+    // changed used to store a second full copy of every other file.
+    let (file_key, blob_sha) = store_blob(state, asset_id, filename, data).await?;
+
+    // Generate preview for paid assets with previewable content
+    let preview_key = if target.is_paid && preview::is_previewable(&mime) {
+        generate_preview_key(state, asset_id, filename, data, &mime)
+            .await
+            .ok()
+    } else {
+        None
+    };
+
+    // Cache the text of public docs so reading them never touches storage.
+    let text = if is_public_doc(path) && data.len() <= MAX_TEXT_VIEW_BYTES {
+        String::from_utf8(data.to_vec()).ok()
+    } else {
+        None
+    };
+
+    AssetFile::insert(
+        &state.db,
+        asset_id,
+        Some(target.release_id),
+        &file_key,
+        preview_key.as_deref(),
+        filename,
+        path,
+        data.len() as i64,
+        &mime,
+        order as i32,
+        false,
+        text.as_deref(),
+        Some(&blob_sha),
+    )
+    .await?;
+
+    // A zip kept whole is still worth reading. Index what's inside it so
+    // the asset gets a file tree and its README renders, without touching
+    // the stored bytes, which for a plugin the editor has to build from.
+    if mime == "application/zip" {
+        index_archive_contents(state, asset_id, target.release_id, &file_key, data).await;
+    }
+
+    Ok(is_changelog(path)
+        .then(|| String::from_utf8(data.to_vec()).ok())
+        .flatten())
+}
+
+/// Store one file the client already sent to storage, without its bytes ever
+/// coming here: storage copies it to its permanent key.
+///
+/// The incoming copy stays until the whole publish succeeds (`Claims::finish`),
+/// so a publish that fails after this can still be retried.
+async fn store_direct_upload(
+    state: &AppState,
+    target: &ReleaseTarget,
+    order: usize,
+    path: &str,
+    upload: &DirectUpload,
+) -> Result<(), ApiError> {
+    let sha = upload
+        .sha256
+        .as_deref()
+        .ok_or_else(|| ApiError::Internal(format!("Direct upload {} has no hash", upload.id)))?;
+    let claim = StorageBlob::claim(
+        &state.db,
+        sha,
+        &blob_key(sha, path),
+        upload.byte_size,
+        &upload.content_type,
+    )
+    .await?;
+    let file_key = match claim {
+        storage_blob::Claim::Reuse { storage_key } => storage_key,
+        storage_blob::Claim::Upload { storage_key } => {
+            copy_in_storage(state, &upload.storage_key, &storage_key, upload.byte_size).await?;
+            StorageBlob::mark_uploaded(&state.db, sha).await?;
+            storage_key
+        }
+    };
+
+    // A preview is made from the bytes, so a file too big to load has none.
+    let mime = mime_from_extension(path);
+    let preview_key = if target.is_paid
+        && preview::is_previewable(&mime)
+        && upload.byte_size <= MAX_PREVIEW_SOURCE_BYTES
+    {
+        let data = fetch_file_from_storage(state, &file_key).await?;
+        generate_preview_key(state, target.asset_id, path, &data, &mime)
+            .await
+            .ok()
+    } else {
+        None
+    };
+
+    AssetFile::insert(
+        &state.db,
+        target.asset_id,
+        Some(target.release_id),
+        &file_key,
+        preview_key.as_deref(),
+        path,
+        path,
+        upload.byte_size,
+        &mime,
+        order as i32,
+        false,
+        None,
+        Some(sha),
+    )
+    .await?;
+
+    if direct_upload::is_zip(path) {
+        let contents = archive_contents(upload)?;
+        insert_index(state, target.asset_id, target.release_id, &file_key, contents.entries).await;
+    }
+    Ok(())
+}
+
+/// Largest image or sound we load to make a preview from.
+const MAX_PREVIEW_SOURCE_BYTES: i64 = 200 * 1024 * 1024;
+
+/// List what a zip holds, with the text of its docs, for browsing.
+///
+/// A zip over [`MAX_LAZY_INDEX_BYTES`] lists only its docs. Opening any other
+/// file means fetching the whole zip into memory, which a listed file would
+/// invite; the docs' text is kept here, so they never do.
+///
+/// Best effort: a zip we would not unpack (too many files, say) lists nothing.
+pub(crate) fn index_entries<R: std::io::Read + std::io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    archive_bytes: u64,
+) -> Vec<IndexedEntry> {
+    let docs_only = archive_bytes > MAX_LAZY_INDEX_BYTES as u64;
+    let files = if docs_only { archive_files(archive) } else { extractable_files(archive) };
+    let files = match files {
+        Ok(files) => files,
+        Err(e) => {
+            tracing::debug!("not indexing an archive: {e}");
+            return Vec::new();
+        }
+    };
+
+    let mut entries = Vec::new();
+    for (path, entry) in files {
+        let text = if is_public_doc(&path) && entry.size <= MAX_TEXT_VIEW_BYTES as u64 {
+            read_entry(archive, &path, &entry)
+                .ok()
+                .and_then(|data| String::from_utf8(data).ok())
+        } else {
+            None
+        };
+        if docs_only && text.is_none() {
+            continue;
+        }
+        entries.push(IndexedEntry { path, size: entry.size as i64, text });
+        if entries.len() == MAX_ARCHIVE_ENTRIES {
+            break;
+        }
+    }
+    entries
+}
+
 /// Index the entries of a stored archive so they can be browsed and their
 /// docs rendered, without unpacking it into separate objects.
 ///
 /// Indexed rows carry `archived = true` and point their `file_key` at the
 /// containing zip; `read_archived_bytes` pulls one entry back out. Best
-/// effort — an archive we can't read just doesn't get a tree.
+/// effort: an archive we can't read just doesn't get a tree.
 async fn index_archive_contents(
     state: &AppState,
     asset_id: Uuid,
@@ -3172,22 +3563,25 @@ async fn index_archive_contents(
     container_key: &str,
     data: &[u8],
 ) {
-    let entries = match extract_zip_files(data) {
-        Ok(e) => e,
+    let entries = match zip::ZipArchive::new(std::io::Cursor::new(data)) {
+        Ok(mut archive) => index_entries(&mut archive, data.len() as u64),
         Err(e) => {
             tracing::debug!("not indexing archive for asset {asset_id}: {e}");
             return;
         }
     };
+    insert_index(state, asset_id, release_id, container_key, entries).await;
+}
 
-    for (i, (path, bytes)) in entries.iter().enumerate() {
+async fn insert_index(
+    state: &AppState,
+    asset_id: Uuid,
+    release_id: Uuid,
+    container_key: &str,
+    entries: Vec<IndexedEntry>,
+) {
+    for (i, IndexedEntry { path, size, text }) in entries.iter().enumerate() {
         let filename = path.rsplit('/').next().unwrap_or(path);
-        let text = if is_public_doc(path) && bytes.len() <= MAX_TEXT_VIEW_BYTES {
-            String::from_utf8(bytes.clone()).ok()
-        } else {
-            None
-        };
-
         if let Err(e) = AssetFile::insert_indexed(
             &state.db,
             asset_id,
@@ -3195,7 +3589,7 @@ async fn index_archive_contents(
             container_key,
             filename,
             path,
-            bytes.len() as i64,
+            *size,
             &mime_from_extension(filename),
             i as i32,
             text.as_deref(),
@@ -3328,6 +3722,16 @@ async fn read_archived_bytes(state: &AppState, file: &AssetFile) -> Result<Vec<u
 
 /// A file's bytes, whether it is a stored object or an entry inside one.
 pub(crate) async fn file_bytes(state: &AppState, file: &AssetFile) -> Result<Vec<u8>, ApiError> {
+    // A doc's text is on its row. Without this, a README inside a 2 GB zip
+    // would fetch the zip.
+    if let Some(text) = &file.text_content {
+        return Ok(text.clone().into_bytes());
+    }
+    if !file.archived && file.file_size > MAX_IN_MEMORY_BYTES {
+        return Err(ApiError::Validation(
+            "This file is too large to view. Download it instead".into(),
+        ));
+    }
     if file.archived {
         read_archived_bytes(state, file).await
     } else {
@@ -3838,7 +4242,8 @@ async fn create_release(
     }
 
     let mut meta: Option<CreateReleaseRequest> = None;
-    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut files: Vec<Uploaded> = Vec::new();
+    let mut claims = Claims::new(&state, auth.user_id);
 
     while let Some(field) = multipart
         .next_field()
@@ -3868,7 +4273,17 @@ async fn create_release(
                 if data.len() > MAX_ASSET_FILE_BYTES {
                     return Err(ApiError::Validation("File exceeds 2GB limit".into()));
                 }
-                files.push((filename, data.to_vec()));
+                files.push(Uploaded::Memory { name: filename, data: data.to_vec() });
+            }
+            "upload_id" => {
+                if files.len() >= 20 {
+                    return Err(ApiError::Validation("Maximum 20 files per release".into()));
+                }
+                let id = field
+                    .text()
+                    .await
+                    .map_err(|e| ApiError::Validation(format!("Failed to read upload_id: {e}")))?;
+                files.push(Uploaded::Stored(claims.take(&id).await?));
             }
             _ => {}
         }
@@ -3897,13 +4312,14 @@ async fn create_release(
 
     // A release has to satisfy the same packaging rules as the original
     // upload, or an update could break the editor's install for every buyer.
-    if is_plugin_category(&asset.category) {
-        if files.len() != 1 || !files[0].0.to_lowercase().ends_with(".zip") {
-            return Err(ApiError::Validation(
-                "A plugin must be a single .zip of its source".into(),
-            ));
-        }
-        let crate_name = plugin_crate_name(&files[0].1)?;
+    let crate_name = is_plugin_category(&asset.category)
+        .then(|| uploaded_plugin_name(&files))
+        .transpose()?;
+    // Opened before the release exists, so a bad archive does not take the
+    // version number with it.
+    let stored_action = effective_zip_action(&meta.zip_action, &asset.category);
+    let entries = release_entries(&state, files, stored_action).await?;
+    if let Some(crate_name) = crate_name {
         let mut asset_meta = asset.metadata.clone();
         match asset_meta.as_object_mut() {
             Some(obj) => {
@@ -3946,9 +4362,8 @@ async fn create_release(
     .await?;
 
     let is_paid = asset.price_credits > 0 && asset.credit_name.is_empty();
-    let stored_action = effective_zip_action(&meta.zip_action, &asset.category);
-    let entries = archive_entries(files, stored_action)?;
     let stored = store_release_files(&state, id, release.id, is_paid, entries).await?;
+    claims.finish().await;
 
     // A CHANGELOG in the archive fills in notes the creator didn't write.
     let release = match (&stored.changelog, release.notes.trim().is_empty()) {
@@ -4245,8 +4660,8 @@ mod tests {
     #[test]
     fn a_single_wrapping_folder_is_stripped() {
         let mut files = vec![
-            ("my-plugin-1.0/README.md".to_string(), vec![]),
-            ("my-plugin-1.0/src/main.lua".to_string(), vec![]),
+            ("my-plugin-1.0/README.md".to_string(), ()),
+            ("my-plugin-1.0/src/main.lua".to_string(), ()),
         ];
         strip_common_root(&mut files);
         assert_eq!(files[0].0, "README.md");
@@ -4256,8 +4671,8 @@ mod tests {
     #[test]
     fn differing_roots_are_left_alone() {
         let mut files = vec![
-            ("src/main.lua".to_string(), vec![]),
-            ("docs/install.md".to_string(), vec![]),
+            ("src/main.lua".to_string(), ()),
+            ("docs/install.md".to_string(), ()),
         ];
         strip_common_root(&mut files);
         assert_eq!(files[0].0, "src/main.lua");
@@ -4267,11 +4682,48 @@ mod tests {
     #[test]
     fn a_root_level_file_stops_the_strip() {
         let mut files = vec![
-            ("README.md".to_string(), vec![]),
-            ("my-plugin/src/main.lua".to_string(), vec![]),
+            ("README.md".to_string(), ()),
+            ("my-plugin/src/main.lua".to_string(), ()),
         ];
         strip_common_root(&mut files);
         assert_eq!(files[1].0, "my-plugin/src/main.lua");
+    }
+
+    // ── Reading archives ───────────────────────────────────────────────────
+
+    fn archive_of(files: &[(&str, &[u8])]) -> zip::ZipArchive<std::io::Cursor<Vec<u8>>> {
+        use std::io::Write;
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (path, data) in files {
+            zip.start_file(*path, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(data).unwrap();
+        }
+        zip::ZipArchive::new(zip.finish().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_small_archive_lists_every_file() {
+        let mut zip = archive_of(&[("t/README.md", b"# Hi"), ("t/a.bin", &[1, 2, 3])]);
+        let entries = index_entries(&mut zip, 1000);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].path, "README.md");
+        assert_eq!(entries[0].text.as_deref(), Some("# Hi"));
+        assert_eq!((entries[1].size, &entries[1].text), (3, &None));
+    }
+
+    #[test]
+    fn a_large_archive_lists_only_its_docs() {
+        let mut zip = archive_of(&[("t/README.md", b"# Hi"), ("t/a.bin", &[1, 2, 3])]);
+        let entries = index_entries(&mut zip, MAX_LAZY_INDEX_BYTES as u64 + 1);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].path, "README.md");
+    }
+
+    #[test]
+    fn an_entry_larger_than_the_zip_says_is_refused() {
+        let mut zip = archive_of(&[("a.txt", b"hello")]);
+        assert!(read_entry(&mut zip, "a.txt", &ArchiveEntry { index: 0, size: 5 }).is_ok());
+        assert!(read_entry(&mut zip, "a.txt", &ArchiveEntry { index: 0, size: 4 }).is_err());
     }
 
     // ── What's public ──────────────────────────────────────────────────────

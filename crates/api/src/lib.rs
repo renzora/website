@@ -6,6 +6,7 @@ pub mod auth;
 pub mod creator;
 pub mod discord;
 pub mod credits;
+pub mod direct_upload;
 pub mod docs;
 pub mod error;
 pub mod gameservices;

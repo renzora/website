@@ -15,6 +15,7 @@ pub mod player_stats;
 pub mod category;
 pub mod subcategory;
 pub mod tag;
+pub mod direct_upload;
 pub mod dispute;
 pub mod doc;
 pub mod promo_code;

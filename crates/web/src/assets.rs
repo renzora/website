@@ -49,6 +49,10 @@ fn versioned(path: &str) -> String {
 pub static ASSET_DETAIL_JS: LazyLock<String> =
     LazyLock::new(|| versioned("assets/js/asset-detail.js"));
 
+/// Sends large files straight to storage; used by the publish and release pages.
+pub static DIRECT_UPLOAD_JS: LazyLock<String> =
+    LazyLock::new(|| versioned("assets/js/direct-upload.js"));
+
 /// The activity chart both of those mount.
 pub static STATS_CHART_JS: LazyLock<String> =
     LazyLock::new(|| versioned("assets/js/stats-chart.js"));

@@ -15,6 +15,7 @@ pub fn AssetReleasePage() -> impl IntoView {
                 </div>
             </div>
         </section>
+        <script src=crate::assets::DIRECT_UPLOAD_JS.as_str()></script>
         <script>
             r##"
             let RA = null;        // asset detail
@@ -150,7 +151,7 @@ pub fn AssetReleasePage() -> impl IntoView {
                         <h2 class="text-base font-semibold flex items-center gap-2"><i class="ph ph-file-arrow-up text-cyan-400"></i> Files</h2>
                         <input type="file" id="rel-files" multiple onchange="onRelFiles(this)"
                             class="w-full text-sm text-zinc-400 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-medium file:bg-white/[0.05] file:text-zinc-300 hover:file:bg-white/[0.08] file:cursor-pointer file:transition-colors" />
-                        <p class="text-xs text-zinc-600">Max 200MB each. Upload a .zip to publish a whole folder tree.</p>
+                        <p class="text-xs text-zinc-600">Max 2 GB each, 500 MB in total for several files. Upload a .zip to publish a whole folder tree.</p>
 
                         <div id="rel-zip-options" class="hidden p-3 bg-white/[0.02] rounded-xl border border-zinc-800/50">
                             <p class="text-xs text-zinc-400 mb-2">This is a .zip. How should it be stored?</p>
@@ -256,7 +257,10 @@ pub fn AssetReleasePage() -> impl IntoView {
 
                 const btn = document.getElementById('rel-btn');
                 btn.disabled = true;
-                btn.innerHTML = '<i class="ph ph-spinner text-lg animate-spin"></i> Publishing...';
+                const showProgress = (text) => {
+                    btn.innerHTML = '<i class="ph ph-spinner text-lg animate-spin"></i> ' + text;
+                };
+                showProgress('Publishing...');
 
                 try {
                     const zip = document.querySelector('input[name="rel_zip"]:checked');
@@ -267,7 +271,8 @@ pub fn AssetReleasePage() -> impl IntoView {
                         zip_action: zip ? zip.value : 'extract',
                         min_engine_version: document.getElementById('rel-engine').value,
                     }));
-                    for (let i = 0; i < files.length; i++) fd.append('file', files[i], files[i].name);
+                    for (const file of files) await attachAssetFile(fd, file, t, showProgress);
+                    showProgress('Publishing...');
 
                     const res = await fetch('/api/marketplace/' + RA.id + '/releases', {
                         method: 'POST',
