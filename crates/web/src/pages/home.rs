@@ -218,16 +218,18 @@ const FEATURES: &[Group] = &[
 #[component]
 pub fn HomePage() -> impl IntoView {
     view! {
-        <Title text="Renzora Engine, Free Open Source Bevy Editor & Game Engine" />
-        <Meta name="description" content="Renzora is a free, open source game engine and visual editor for 3D and 2D games, built in Rust on Bevy. Download it for Windows, macOS and Linux." />
+        <Title text="Renzora: Free Open Source Bevy Editor for 3D & 2D Games" />
+        <Meta name="description" content="Renzora is a free, open source Bevy editor and game engine. Build 3D and 2D scenes visually, script them in Rust and export your game. For Windows, macOS and Linux." />
+        <Meta property="og:url" content="https://renzora.com/" />
+        <Link rel="canonical" href="https://renzora.com/" />
         <Link rel="preload" href="/assets/fonts/archivo-display.woff2" as_="font" crossorigin="anonymous" />
         <HomeStyle />
 
         <section class="hm-wrap hm-hero">
-            <h1 class="hm-display hm-h1">"Make 3D and 2D games in one editor"</h1>
+            <h1 class="hm-display hm-h1">"The Bevy editor for 3D and 2D games"</h1>
             <div class="hm-lead">
                 <p>
-                    "Renzora is a free, open source game engine built in Rust on Bevy. Build the scene, script it, press Play, then export it for the people you made it for."
+                    "Renzora is a free, open source visual editor and game engine, built in Rust on Bevy 0.20. Build the scene, script it, press Play, then export it for the people you made it for."
                 </p>
                 <div class="hm-actions">
                     // Points at the download section until `dlHero` knows the

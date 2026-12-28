@@ -2856,6 +2856,7 @@ dependencies = [
 name = "renzora-server"
 version = "0.1.0"
 dependencies = [
+ "any_spawner",
  "axum",
  "dotenvy",
  "leptos",

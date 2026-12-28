@@ -6,10 +6,10 @@ use crate::pages::embed::EmbedPreviewPage;
 use crate::pages::play::PlayPage;
 
 /// Site-wide structured data (JSON-LD). `{SITE}` is replaced with the runtime
-/// site URL. Describes Renzora as a SoftwareApplication (a Bevy editor / game
+/// site URL and `{VERSION}` with the current docs version. Describes Renzora as a SoftwareApplication (a Bevy editor / game
 /// engine), the WebSite (with marketplace search), and the Organization, this
 /// helps search engines understand the entity and enables rich results.
-const JSON_LD: &str = r#"{"@context":"https://schema.org","@graph":[{"@type":"SoftwareApplication","name":"Renzora","alternateName":"Renzora Engine","applicationCategory":"DeveloperApplication","applicationSubCategory":"Game Engine","operatingSystem":"Windows, macOS, Linux, Android, iOS, Web","description":"Renzora is a free, open-source Bevy editor and game engine with a full visual editor, Lua and Rhai scripting, a plugin system, physics and real-time rendering, built in Rust on Bevy.","url":"{SITE}","downloadUrl":"{SITE}","softwareVersion":"r1-alpha7","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"isAccessibleForFree":true,"license":"https://opensource.org/licenses/MIT","sameAs":["https://github.com/renzora/engine","https://bevy.org/assets/"]},{"@type":"WebSite","name":"Renzora","url":"{SITE}","potentialAction":{"@type":"SearchAction","target":{"@type":"EntryPoint","urlTemplate":"{SITE}/marketplace?q={search_term_string}"},"query-input":"required name=search_term_string"}},{"@type":"Organization","name":"Renzora","url":"{SITE}","logo":"{SITE}/assets/previews/logo.png","sameAs":["https://github.com/renzora/engine"]}]}"#;
+const JSON_LD: &str = r#"{"@context":"https://schema.org","@graph":[{"@type":"SoftwareApplication","name":"Renzora","alternateName":"Renzora Engine","applicationCategory":"DeveloperApplication","applicationSubCategory":"Game Engine","operatingSystem":"Windows, macOS, Linux, Web","description":"Renzora is a free, open-source Bevy editor and game engine with a full visual editor for 3D and 2D scenes, Rust scripting, a plugin system, physics and real-time rendering, built in Rust on Bevy.","url":"{SITE}","downloadUrl":"{SITE}","softwareVersion":"{VERSION}","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"isAccessibleForFree":true,"license":["https://opensource.org/licenses/MIT","https://www.apache.org/licenses/LICENSE-2.0"],"sameAs":["https://github.com/renzora/engine"]},{"@type":"WebSite","name":"Renzora","url":"{SITE}","potentialAction":{"@type":"SearchAction","target":{"@type":"EntryPoint","urlTemplate":"{SITE}/marketplace?q={search_term_string}"},"query-input":"required name=search_term_string"}},{"@type":"Organization","name":"Renzora","url":"{SITE}","logo":"{SITE}/assets/previews/logo.png","sameAs":["https://github.com/renzora","https://www.youtube.com/@RenzoraGame"]}]}"#;
 
 /// Speculation Rules (Chromium): make internal navigation feel instant by
 /// resolving the destination *before* the click.
@@ -60,7 +60,9 @@ pub fn Shell() -> impl IntoView {
         .trim_end_matches('/')
         .to_string();
     let og_image = format!("{site}/assets/previews/og.jpg");
-    let json_ld = JSON_LD.replace("{SITE}", &site);
+    let json_ld = JSON_LD
+        .replace("{SITE}", &site)
+        .replace("{VERSION}", &renzora_common::docs::default_version());
 
     // Marketplace/asset thumbnails come from S3_PUBLIC_URL. When that's a distinct
     // origin, resolve its DNS early. Only a dns-prefetch (not a preconnect): pages

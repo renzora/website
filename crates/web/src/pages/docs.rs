@@ -37,10 +37,15 @@ pub fn DocArticle() -> impl IntoView {
     let ssr = use_context::<DocSsr>().filter(|d| d.found && d.is_page);
     let head = ssr.clone().map(|d| {
         let title = format!("{}, Renzora Docs", d.title);
-        let canonical = format!("https://renzora.com/docs/{}/{}", d.version, d.slug);
+        let canonical = format!("https://renzora.com/docs/{}/{}", d.canonical_version, d.slug);
+        let description = if d.description.is_empty() {
+            format!("{}, documentation for Renzora, the open-source Bevy editor.", d.title)
+        } else {
+            d.description
+        };
         view! {
             <Title text=title />
-            <Meta name="description" content=format!("{}, documentation for Renzora, the open-source Bevy editor.", d.title) />
+            <Meta name="description" content=description />
             <Link rel="canonical" href=canonical />
         }
     });

@@ -226,7 +226,10 @@ async fn main() {
         .route("/games", get(ssr.clone()))
         .route("/login", get(ssr.clone()))
         .route("/register", get(ssr.clone()))
-        .route("/docs", get(ssr.clone()))
+        // Temporary, because the target moves with every release.
+        .route("/docs", get(|| async {
+            axum::response::Redirect::temporary(&format!("/docs/{}", renzora_common::docs::default_version()))
+        }))
         .route("/docs/*slug", get({
             let db = seo_db.clone();
             move |axum::extract::Path(slug): axum::extract::Path<String>, req: Request<Body>| {
@@ -408,7 +411,6 @@ async fn sitemap_xml(db: &sqlx::PgPool, site_url: &str) -> Response {
         ("/", "weekly", "1.0"),
         ("/marketplace", "daily", "0.9"),
         ("/games", "daily", "0.9"),
-        ("/docs", "weekly", "0.8"),
         ("/developers", "monthly", "0.5"),
         ("/donate", "monthly", "0.4"),
         ("/terms", "yearly", "0.2"),
@@ -431,12 +433,8 @@ async fn sitemap_xml(db: &sqlx::PgPool, site_url: &str) -> Response {
     }
 
     // Docs (default version) — read the version config, then its sidebar slugs
-    let default_version = std::fs::read_to_string("docs/_versions.json")
-        .ok()
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-        .and_then(|v| v.get("default").and_then(|d| d.as_str()).map(|s| s.to_string()))
-        .unwrap_or_else(|| "r1-alpha7".to_string());
-    push_url(&mut xml, &format!("{base}/docs/{default_version}"), None, "weekly", "0.7");
+    let default_version = renzora_common::docs::default_version();
+    push_url(&mut xml, &format!("{base}/docs/{default_version}"), None, "weekly", "0.8");
     if let Ok(raw) = std::fs::read_to_string(format!("docs/{default_version}/_sidebar.json")) {
         if let Ok(sidebar) = serde_json::from_str::<serde_json::Value>(&raw) {
             let mut slugs = Vec::new();

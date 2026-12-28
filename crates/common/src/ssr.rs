@@ -33,6 +33,11 @@ pub struct DocSsr {
     pub found: bool,
     pub is_page: bool,
     pub version: String,
+    /// The version search engines should index: the current one when it still
+    /// has this page, otherwise `version` itself.
+    pub canonical_version: String,
+    /// The page's opening paragraph as plain text, for the meta description.
+    pub description: String,
     pub slug: String,
     pub title: String,
     pub content_html: String,
